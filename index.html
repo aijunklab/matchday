@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매치데이</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  main { min-height: 100vh; display: grid; place-content: center; gap: 36px; padding: 32px 20px; }
+  h1 { margin: 0; font-size: clamp(30px, 6vw, 44px); font-weight: 800; letter-spacing: -0.03em; }
+  p { margin: 10px 0 0; color: var(--sub); font-size: 16px; line-height: 1.6; }
+  nav { display: grid; gap: 0; border-top: 2px solid var(--ink); }
+  nav a { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 20px; padding: 20px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+  nav a:hover { background: var(--soft); }
+  nav b { font-size: 20px; }
+  nav span { color: var(--sub); font-size: 15px; grid-column: 1; }
+  nav i { grid-row: 1 / span 2; grid-column: 2; width: 6px; height: 36px; }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>매치데이</h1><p>아이들이 심판을 보고 점수는 체육관 화면에 바로 떠요</p></div>
+  <nav>
+    <a href="admin.html" data-keep><b>선생님</b><span>명단과 팀을 정하고 오늘 경기를 열어요</span><i style="background:var(--ink)"></i></a>
+    <a href="ref.html" data-keep><b>심판</b><span>태블릿에서 코드를 넣고 점수를 올려요</span><i style="background:var(--blue)"></i></a>
+    <a href="board.html" data-keep><b>전광판</b><span>선생님 화면의 전광판 열기로 들어오면 돼요</span><i style="background:var(--red)"></i></a>
+  </nav>
+</main>
+<script type="module">
+  import { withMode } from './store.mjs'
+  for (const a of document.querySelectorAll('a[data-keep]')) a.href = withMode(a.getAttribute('href'))
+</script>
+</body>
+</html>

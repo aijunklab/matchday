@@ -1,0 +1,511 @@
+import { pairsSync, pairsPlan, pairsApply, pairsSummary } from './pairs.mjs'
+
+// 체육 수업 전광판의 순수 로직: DOM과 서버 없이 node 테스트와 브라우저에서 함께 쓴다
+
+// ---------- 팀 짜기 ----------
+
+function shuffle(list, rng) {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+// 실력 고르게일 때는 같은 실력끼리만 섞이도록 섞은 뒤 안정 정렬한다
+function ordered(list, mode, rng) {
+  const mixed = shuffle(list, rng)
+  return mode === 'balanced' ? mixed.sort((a, b) => b.skill - a.skill) : mixed
+}
+
+// 지그재그(0,1,…,n-1,n-1,…,0) 순서로 팀을 돈다. 남녀를 이어서 한 줄로 돌리면 성비와 인원이 함께 고르게 맞는다
+function snakeIndex(k, n) {
+  const round = Math.floor(k / n)
+  const pos = k % n
+  return round % 2 === 0 ? pos : n - 1 - pos
+}
+
+export function makeTeams(students, { count, size, mode = 'random', mixGender = false }, rng = Math.random) {
+  const n = students.length
+  if (n === 0) return []
+  const teamCount = Math.max(1, Math.min(n, count ? Math.floor(count) : Math.ceil(n / Math.max(1, size || 1))))
+  const groups = mixGender
+    ? [students.filter((s) => s.gender === 'm'), students.filter((s) => s.gender !== 'm')]
+    : [students]
+  const line = groups.flatMap((g) => ordered(g, mode, rng))
+  const teams = Array.from({ length: teamCount }, (_, i) => ({ id: 't' + (i + 1), members: [] }))
+  line.forEach((s, k) => teams[snakeIndex(k, teamCount)].members.push(s.id))
+  return teams
+}
+
+export function teamStrength(team, studentsById) {
+  return team.members.reduce((sum, id) => sum + (studentsById[id]?.skill || 0), 0)
+}
+
+// 선생님 화면에서 쓰는 팀 이름. 붙인 이름이 먼저고 세 명 이하면 팀원 이름 그대로 넘으면 순서대로 1팀 2팀
+export function teamName(teams, id, studentsById) {
+  const i = teams.findIndex((t) => t.id === id)
+  if (i < 0) return ''
+  const t = teams[i]
+  if (t.name) return t.name
+  return studentsById && t.members.length && t.members.length <= 3 ? teamLabel(t, studentsById) : `${i + 1}팀`
+}
+
+// 팀 리그 개인 승점: 팀이 이기면 3 비기면 2.5 지면 2를 그 팀 학생에게 준다.
+// 미인정결석은 그날 경기 0점, 인정결석은 팀 결과를 그대로 받는다. 날짜 없는 예전 결과는 출석으로 친다
+// shortcut: 지금 팀 소속으로 계산한다. 시즌 중 팀을 옮기면 옛 경기도 새 팀 결과로 바뀐다
+export function personalStandings(league) {
+  const days = league.days || {}
+  const teamOf = new Map()
+  for (const t of league.teams) for (const m of t.members) teamOf.set(m, t.id)
+  const rows = league.students.map((s) => ({ id: s.id, name: s.name, team: teamOf.get(s.id) || null, pts: 0, games: 0, excused: 0, unexcused: 0 }))
+  for (const r of rows) for (const d of Object.values(days)) { if (d[r.id] === 'excused') r.excused++; if (d[r.id] === 'unexcused') r.unexcused++ }
+  for (const res of league.results) {
+    for (const [side, mine, theirs] of [[res.a, res.sa, res.sb], [res.b, res.sb, res.sa]]) {
+      const pts = mine > theirs ? 3 : mine < theirs ? 2 : 2.5
+      for (const r of rows) {
+        if (r.team !== side) continue
+        const a = res.date ? days[res.date]?.[r.id] : undefined
+        if (a === 'unexcused') continue
+        r.pts += pts
+        if (a !== 'excused') r.games++
+      }
+    }
+  }
+  rows.sort((x, y) => y.pts - x.pts || x.name.localeCompare(y.name, 'ko'))
+  rows.forEach((r, i) => { r.rank = i > 0 && rows[i - 1].pts === r.pts ? rows[i - 1].rank : i + 1 })
+  return rows
+}
+
+export function teamLabel(team, studentsById) {
+  return team.members.map((id) => studentsById[id]?.name ?? '?').join(' · ')
+}
+
+// 명단 붙여넣기: 한 줄에 한 명 "이름 성별 실력". 성별·실력은 빠져도 된다
+export function parseRoster(text) {
+  return String(text).split(/\r?\n/).map((line) => line.trim().split(/[\s,]+/).filter(Boolean)).filter((p) => p.length).map(([name, ...rest]) => {
+    const g = rest.find((x) => /^(남|여|m|f|M|F)$/.test(x))
+    const n = rest.map(Number).find((x) => Number.isFinite(x))
+    return { name: name.slice(0, 20), gender: g && /^(여|f|F)$/.test(g) ? 'f' : 'm', skill: n === undefined ? 3 : Math.min(5, Math.max(1, Math.round(n))) }
+  })
+}
+
+// ---------- 대진과 순위 ----------
+
+// 서클 방식: 첫 팀을 고정하고 나머지를 돌린다. 홀수면 빈자리(null)와 붙는 팀이 그 라운드에 쉰다
+export function roundRobin(teamIds) {
+  const list = teamIds.length % 2 ? [...teamIds, null] : [...teamIds]
+  const n = list.length
+  const matches = []
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < n / 2; i++) {
+      const a = list[i], b = list[n - 1 - i]
+      if (a && b) matches.push({ id: `L${r + 1}-${i + 1}`, a, b, round: r + 1, stage: 'league' })
+    }
+    list.splice(1, 0, list.pop())
+  }
+  return matches
+}
+
+// 단판 토너먼트. 2의 거듭제곱에 못 미치는 수만큼 상위 시드가 1라운드를 쉬고, 칸은 앞쪽과 뒤쪽을 짝짓는다
+export function knockout(seeds) {
+  if (seeds.length < 2) return []
+  let size = 1
+  while (size < seeds.length) size *= 2
+  const byes = size - seeds.length
+  const matches = []
+  let round = 1
+  const pair = (slots) => {
+    const made = []
+    for (let i = 0; i < slots.length / 2; i++) {
+      const s1 = slots[i], s2 = slots[slots.length - 1 - i]
+      const m = { id: `C${round}-${i + 1}`, a: s1.team ?? null, b: s2.team ?? null, round, stage: 'cup' }
+      if (s1.from || s2.from) m.from = [s1.from ?? null, s2.from ?? null]
+      made.push(m)
+    }
+    matches.push(...made)
+    round++
+    return made.map((m) => ({ from: m.id }))
+  }
+  let slots
+  if (byes > 0) {
+    const first = pair(seeds.slice(byes).map((team) => ({ team })))
+    slots = [...seeds.slice(0, byes).map((team) => ({ team })), ...first]
+  } else {
+    slots = seeds.map((team) => ({ team }))
+  }
+  while (slots.length > 1) slots = pair(slots)
+  return matches
+}
+
+function winnerOf(r) {
+  if (!r || r.sa === r.sb) return null
+  return r.sa > r.sb ? r.a : r.b
+}
+
+export function advanceKnockout(matches, results) {
+  const byId = Object.fromEntries(results.map((r) => [r.matchId, r]))
+  return matches.map((m) => {
+    if (!m.from) return m
+    const next = { ...m }
+    if (m.from[0] && !next.a) next.a = winnerOf(byId[m.from[0]])
+    if (m.from[1] && !next.b) next.b = winnerOf(byId[m.from[1]])
+    return next
+  })
+}
+
+export function standings(teamIds, results) {
+  const rows = new Map(teamIds.map((team, order) => [team, { team, played: 0, win: 0, draw: 0, loss: 0, diff: 0, order }]))
+  const h2h = new Map()
+  for (const r of results) {
+    const A = rows.get(r.a), B = rows.get(r.b)
+    if (!A || !B) continue
+    A.played++; B.played++
+    A.diff += r.sa - r.sb; B.diff += r.sb - r.sa
+    if (r.sa > r.sb) { A.win++; B.loss++ } else if (r.sa < r.sb) { B.win++; A.loss++ } else { A.draw++; B.draw++ }
+    const w = winnerOf(r)
+    if (w) {
+      const key = w + '>' + (w === r.a ? r.b : r.a)
+      h2h.set(key, (h2h.get(key) || 0) + 1)
+    }
+  }
+  const sorted = [...rows.values()].sort((x, y) =>
+    y.win - x.win || y.diff - x.diff ||
+    (h2h.get(y.team + '>' + x.team) || 0) - (h2h.get(x.team + '>' + y.team) || 0) ||
+    x.order - y.order)
+  return sorted.map(({ order, ...r }, i) => ({ ...r, rank: i + 1 }))
+}
+
+// ---------- 코트 배정과 심판 배정 ----------
+
+const refKey = (ref) => ref.kind + ':' + ref.id
+
+// 빈 코트마다 다음 경기와 심판을 고른다. 전광판(호스트)이 1초마다 부르고 결과를 트랜잭션으로 쓴다
+export function nextAssignments(state) {
+  const { courts, live = {}, refs = {}, matches, done, lastPlayed = {}, refCount = {}, fixedRefs = [], refUnit = 'team', teams } = state
+  const byId = Object.fromEntries(matches.map((m) => [m.id, m]))
+  const busy = new Set()
+  const liveIds = new Set()
+  for (const id of Object.values(live)) {
+    if (!id || !byId[id]) continue
+    liveIds.add(id)
+    busy.add(byId[id].a); busy.add(byId[id].b)
+  }
+  // 지금 다른 코트 심판을 보는 팀도 뛸 수 없다 (학생 심판이면 그 학생의 팀)
+  for (const [c, r] of Object.entries(refs)) {
+    if (!r || !live[c]) continue
+    const t = r.kind === 'team' ? r.id : teams.find((x) => x.members.includes(r.id))?.id
+    if (t) busy.add(t)
+  }
+  const lastValues = Object.values(lastPlayed)
+  const latest = lastValues.length ? Math.max(...lastValues) : null
+  const recent = (t) => latest !== null && lastPlayed[t] === latest
+  const picked = []
+  for (let court = 1; court <= courts; court++) {
+    if (live[court]) continue
+    const open = matches.filter((m) => m.a && m.b && !done.has(m.id) && !liveIds.has(m.id) &&
+      !picked.some((p) => p.matchId === m.id) && !busy.has(m.a) && !busy.has(m.b))
+    const m = open.find((x) => !recent(x.a) && !recent(x.b)) || open[0]
+    if (!m) continue
+    busy.add(m.a); busy.add(m.b)
+    picked.push({ court, matchId: m.id, ref: null })
+  }
+  const usedRefs = new Set(Object.values(refs).filter(Boolean).map(refKey))
+  for (const p of picked) {
+    const fixed = fixedRefs.find((id) => !usedRefs.has('student:' + id))
+    let ref = fixed ? { kind: 'student', id: fixed } : null
+    if (!ref) {
+      const restingTeams = teams.filter((t) => !busy.has(t.id))
+      const pool = refUnit === 'student'
+        ? restingTeams.flatMap((t) => t.members.map((id) => ({ kind: 'student', id })))
+        : restingTeams.map((t) => ({ kind: 'team', id: t.id }))
+      const free = pool.filter((r) => !usedRefs.has(refKey(r)))
+      ref = free.reduce((best, r) => (!best || (refCount[refKey(r)] || 0) < (refCount[refKey(best)] || 0) ? r : best), null)
+    }
+    if (ref) usedRefs.add(refKey(ref))
+    p.ref = ref
+  }
+  return picked
+}
+
+// ---------- 데이터 검사 (신뢰 경계) ----------
+// 방은 코드만 알면 누구나 쓸 수 있으므로 읽을 때마다 모양을 다시 맞춘다
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '')
+const score = (v) => (Number.isInteger(v) && v >= 0 && v <= 999 ? v : 0)
+const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null)
+const clampInt = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt)
+const time = (v) => (Number.isFinite(v) && v >= 0 ? v : 0)
+const ID = /^[A-Za-z0-9_-]{1,24}$/
+const id = (v) => (typeof v === 'string' && ID.test(v) ? v : null)
+const list = (v) => (Array.isArray(v) ? v : isObj(v) ? Object.values(v) : [])
+
+export const MODES = ['league', 'cup', 'leagueCup', 'free', 'pairs']
+
+export function sanitizeSettings(raw) {
+  const s = isObj(raw) ? raw : {}
+  const buttons = [1, 2, 3].filter((b) => b === 1 || list(s.buttons).includes(b))
+  return {
+    target: intIn(s.target, 1, 999),
+    minutes: intIn(s.minutes, 1, 120),
+    buttons,
+    courts: clampInt(s.courts, 1, 6, 1),
+    mode: MODES.includes(s.mode) ? s.mode : 'league',
+    refUnit: s.refUnit === 'student' ? 'student' : 'team',
+  }
+}
+
+function sanitizeCourt(raw) {
+  if (!isObj(raw) || !id(raw.matchId)) return null
+  const a = isObj(raw.a) ? raw.a : {}, b = isObj(raw.b) ? raw.b : {}
+  const t = isObj(raw.lastTap) ? raw.lastTap : null
+  const lastTap = t && (t.side === 'a' || t.side === 'b') && [1, 2, 3, -1].includes(t.delta)
+    ? { side: t.side, delta: t.delta, at: time(t.at) } : null
+  return {
+    matchId: raw.matchId,
+    a: { label: str(a.label, 60), sa: score(a.sa) },
+    b: { label: str(b.label, 60), sb: score(b.sb) },
+    ref: typeof raw.ref === 'string' ? raw.ref.slice(0, 60) : null,
+    startedAt: time(raw.startedAt),
+    lastTap,
+    ended: raw.ended === true,
+  }
+}
+
+export function sanitizeRoom(raw) {
+  const r = isObj(raw) ? raw : {}
+  const courtsIn = isObj(r.courts) || Array.isArray(r.courts) ? r.courts : {}
+  const courts = {}
+  for (let c = 1; c <= 6; c++) courts[c] = sanitizeCourt(courtsIn[c])
+  const results = {}
+  if (isObj(r.results)) {
+    for (const [k, v] of Object.entries(r.results)) {
+      if (!id(k) || !isObj(v)) continue
+      results[k] = { sa: score(v.sa), sb: score(v.sb), endedAt: time(v.endedAt), synced: v.synced === true }
+    }
+  }
+  return {
+    owner: str(r.owner, 128),
+    title: str(r.title, 30),
+    leagueId: id(r.leagueId),
+    createdAt: time(r.createdAt),
+    settings: sanitizeSettings(r.settings),
+    courts,
+    queue: list(r.queue).filter((q) => isObj(q) && id(q.matchId)).slice(0, 50)
+      .map((q) => ({ matchId: q.matchId, aLabel: str(q.aLabel, 60), bLabel: str(q.bLabel, 60) })),
+    standings: list(r.standings).filter(isObj).slice(0, 40)
+      .map((s) => ({ label: str(s.label, 60), win: score(s.win), draw: score(s.draw), loss: score(s.loss), diff: Number.isInteger(s.diff) && Math.abs(s.diff) <= 9999 ? s.diff : 0 })),
+    results,
+    ranks: list(r.ranks).filter(isObj).slice(0, 12).map((c) => ({
+      name: str(c.name, 20),
+      rows: list(c.rows).filter(isObj).slice(0, 60).map((x) => ({ label: str(x.label, 60), pts: halfPts(x.pts), games: score(x.games) })),
+    })),
+    progress: isObj(r.progress) && intIn(r.progress.done, 0, 9999) !== null && intIn(r.progress.total, 0, 9999) !== null
+      ? { done: r.progress.done, total: r.progress.total } : null,
+  }
+}
+
+const halfPts = (v) => (Number.isFinite(v) && v >= 0 && v <= 999 && Number.isInteger(v * 2) ? v : 0)
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const date = (v) => (typeof v === 'string' && DATE.test(v) ? v : null)
+const scoreOrNull = (v) => (Number.isInteger(v) && v >= 0 && v <= 999 ? v : null)
+const counts = (v, key) => {
+  const out = {}
+  if (isObj(v)) for (const [k, n] of Object.entries(v)) if (key(k) && Number.isInteger(n) && n >= 0) out[k] = n
+  return out
+}
+
+function sanitizeStudents(v) {
+  return list(v).filter((s) => isObj(s) && id(s.id)).slice(0, 60).map((s) => ({
+    id: s.id,
+    name: str(s.name, 20),
+    gender: s.gender === 'f' ? 'f' : 'm',
+    skill: clampInt(s.skill, 1, 5, 3),
+  }))
+}
+
+// 경기 기록은 명단에서 빠진 아이가 있어도 남긴다 (전학 간 아이와 치른 다른 아이 점수를 지키려고)
+function sanitizePairSide(v) {
+  const o = isObj(v) ? v : {}
+  const two = (x) => { const a = list(x).map(id); return a.length === 2 && a.every(Boolean) && a[0] !== a[1] ? a : null }
+  return { pair: two(o.pair), players: two(o.players) }
+}
+
+function sanitizeDays(v) {
+  const days = {}
+  if (isObj(v)) for (const [d, m] of Object.entries(v)) {
+    if (!date(d) || !isObj(m)) continue
+    const day = {}
+    for (const [k, x] of Object.entries(m)) if (id(k) && (x === 'excused' || x === 'unexcused')) day[k] = x
+    days[d] = day
+  }
+  return days
+}
+
+function sanitizeClass(c) {
+  const days = sanitizeDays(c.days)
+  const games = list(c.games).filter((g) => isObj(g) && id(g.id)).map((g) => {
+    const out = { id: g.id, date: date(g.date), a: sanitizePairSide(g.a), b: sanitizePairSide(g.b), sa: scoreOrNull(g.sa), sb: scoreOrNull(g.sb) }
+    if (Number.isFinite(g.at)) out.at = time(g.at)
+    return out
+  }).filter((g) => g.date && g.a.players && g.b.players)
+  return {
+    id: c.id,
+    name: str(c.name, 20),
+    students: sanitizeStudents(c.students),
+    games,
+    days,
+    helperCount: counts(c.helperCount, id),
+    refCount: counts(c.refCount, (k) => /^student:/.test(k)),
+    lastPlayed: counts(c.lastPlayed, id),
+  }
+}
+
+export function sanitizeLeague(raw) {
+  const r = isObj(raw) ? raw : {}
+  const students = sanitizeStudents(r.students)
+  const known = new Set(students.map((s) => s.id))
+  const teams = list(r.teams).filter((t) => isObj(t) && id(t.id)).map((t) => ({
+    id: t.id, members: list(t.members).filter((m) => known.has(m)), ...(str(t.name, 12) ? { name: str(t.name, 12) } : {}),
+  }))
+  const teamIds = new Set(teams.map((t) => t.id))
+  const team = (v) => (teamIds.has(v) ? v : null)
+  const matches = list(r.matches).filter((m) => isObj(m) && id(m.id)).map((m) => {
+    const out = { id: m.id, a: team(m.a), b: team(m.b), round: clampInt(m.round, 1, 99, 1), stage: m.stage === 'cup' ? 'cup' : 'league' }
+    // Firebase는 null이 낀 배열을 객체로 돌려준다
+    if (isObj(m.from) || Array.isArray(m.from)) out.from = [id(m.from[0] ?? null), id(m.from[1] ?? null)]
+    return out
+  })
+  const results = list(r.results).filter((x) => isObj(x) && id(x.matchId) && team(x.a) && team(x.b))
+    .map((x) => ({ matchId: x.matchId, a: x.a, b: x.b, sa: score(x.sa), sb: score(x.sb), ...(date(x.date) ? { date: x.date } : {}) }))
+  const refCount = {}
+  if (isObj(r.refCount)) for (const [k, v] of Object.entries(r.refCount)) if (/^(team|student):/.test(k) && Number.isInteger(v) && v >= 0) refCount[k] = v
+  const lastPlayed = {}
+  if (isObj(r.lastPlayed)) for (const [k, v] of Object.entries(r.lastPlayed)) if (teamIds.has(k) && Number.isInteger(v) && v >= 0) lastPlayed[k] = v
+  const courtRefs = {}
+  if (isObj(r.courtRefs)) for (const [k, v] of Object.entries(r.courtRefs)) {
+    const c = Number(k)
+    if (c >= 1 && c <= 6 && isObj(v) && (v.kind === 'team' || v.kind === 'student') && id(v.id)) courtRefs[c] = { kind: v.kind, id: v.id }
+  }
+  return {
+    id: id(r.id) || 'g' + Date.now().toString(36),
+    title: str(r.title, 30),
+    students,
+    teams,
+    settings: sanitizeSettings(r.settings),
+    fixedRefs: list(r.fixedRefs).filter((x) => known.has(x)),
+    matches,
+    results,
+    refCount,
+    lastPlayed,
+    courtRefs,
+    days: sanitizeDays(r.days),
+    classes: list(r.classes).filter((c) => isObj(c) && id(c.id)).slice(0, 12).map(sanitizeClass),
+    today: isObj(r.today) && id(r.today.classId) && date(r.today.date) ? { classId: r.today.classId, date: r.today.date } : null,
+    room: typeof r.room === 'string' && /^\d{6}$/.test(r.room) ? r.room : null,
+    updatedAt: time(r.updatedAt),
+  }
+}
+
+// ---------- 전광판(호스트)이 1초마다 하는 일 ----------
+// 순서: syncResults → 리그 저장 → markSynced → planAssignments → assign 성공한 것만 applyAssignment → 저장 → publish
+
+const SHOW_END_MS = 4000 // 끝난 점수를 전광판에 잠깐 보여 준 뒤 옮긴다
+
+const localDate = (t) => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
+
+export function syncResults(league, room, now) {
+  if (league.settings.mode === 'pairs') return pairsSync(league, room, now)
+  const L = structuredClone(league)
+  const syncs = []
+  for (const [matchId, r] of Object.entries(room.results)) {
+    if (r.synced || now - r.endedAt < SHOW_END_MS) continue
+    const m = L.matches.find((x) => x.id === matchId)
+    if (m && !L.results.some((x) => x.matchId === matchId)) {
+      L.results.push({ matchId, a: m.a, b: m.b, sa: r.sa, sb: r.sb, date: localDate(r.endedAt) })
+      const seq = Math.max(0, ...Object.values(L.lastPlayed)) + 1
+      L.lastPlayed[m.a] = seq
+      L.lastPlayed[m.b] = seq
+    }
+    for (const [c, court] of Object.entries(room.courts)) if (court?.matchId === matchId) delete L.courtRefs[c]
+    syncs.push(matchId)
+  }
+  if (L.matches.some((m) => m.stage === 'cup')) L.matches = advanceKnockout(L.matches, L.results)
+  const leagueMatches = L.matches.filter((m) => m.stage === 'league')
+  if (L.settings.mode === 'leagueCup' && leagueMatches.length && !L.matches.some((m) => m.stage === 'cup') &&
+      leagueMatches.every((m) => L.results.some((r) => r.matchId === m.id))) {
+    const rows = standings(L.teams.map((t) => t.id), L.results)
+    L.matches.push(...knockout(rows.slice(0, L.teams.length >= 4 ? 4 : 2).map((r) => r.team)))
+  }
+  return { league: L, syncs }
+}
+
+function refLabel(ref, teamsById, studentsById) {
+  if (!ref) return null
+  return ref.kind === 'team' ? teamLabel(teamsById[ref.id], studentsById) : studentsById[ref.id]?.name ?? null
+}
+
+function doneSet(league, room) {
+  return new Set([...league.results.map((r) => r.matchId), ...Object.keys(room.results)])
+}
+
+export function planAssignments(league, room) {
+  if (league.settings.mode === 'pairs') return pairsPlan(league, room)
+  if (league.settings.mode === 'free') return []
+  const live = {}, refs = {}
+  for (const [c, court] of Object.entries(room.courts)) {
+    if (!court) continue
+    live[c] = court.matchId
+    if (league.courtRefs[c]) refs[c] = league.courtRefs[c]
+  }
+  const teamsById = Object.fromEntries(league.teams.map((t) => [t.id, t]))
+  const studentsById = Object.fromEntries(league.students.map((s) => [s.id, s]))
+  const byId = Object.fromEntries(league.matches.map((m) => [m.id, m]))
+  return nextAssignments({
+    courts: room.settings.courts, live, refs, matches: league.matches, done: doneSet(league, room),
+    lastPlayed: league.lastPlayed, refCount: league.refCount, fixedRefs: league.fixedRefs,
+    refUnit: league.settings.refUnit, teams: league.teams,
+  }).map((a) => ({
+    ...a,
+    labels: { a: teamLabel(teamsById[byId[a.matchId].a], studentsById), b: teamLabel(teamsById[byId[a.matchId].b], studentsById), ref: refLabel(a.ref, teamsById, studentsById) },
+  }))
+}
+
+export function applyAssignment(league, a, now = Date.now()) {
+  if (league.settings.mode === 'pairs') return pairsApply(league, a, now)
+  const L = structuredClone(league)
+  if (a.ref) {
+    const key = a.ref.kind + ':' + a.ref.id
+    L.refCount[key] = (L.refCount[key] || 0) + 1
+    L.courtRefs[a.court] = a.ref
+  }
+  return L
+}
+
+export function boardSummary(league, room) {
+  if (league.settings.mode === 'pairs') return pairsSummary(league, room)
+  const teamsById = Object.fromEntries(league.teams.map((t) => [t.id, t]))
+  const studentsById = Object.fromEntries(league.students.map((s) => [s.id, s]))
+  const label = (id) => teamLabel(teamsById[id], studentsById)
+  const done = doneSet(league, room)
+  const live = new Set(Object.values(room.courts).filter(Boolean).map((c) => c.matchId))
+  const queue = league.matches.filter((m) => m.a && m.b && !done.has(m.id) && !live.has(m.id)).slice(0, 4)
+    .map((m) => ({ matchId: m.id, aLabel: label(m.a), bLabel: label(m.b) }))
+  const leagueIds = new Set(league.matches.filter((m) => m.stage === 'league').map((m) => m.id))
+  const rows = leagueIds.size ? standings(league.teams.map((t) => t.id), league.results.filter((r) => leagueIds.has(r.matchId))) : []
+  return { queue, standings: rows.map((r) => ({ label: label(r.team), win: r.win, draw: r.draw, loss: r.loss, diff: r.diff })) }
+}
+
+export function buildMatches(mode, teamIds) {
+  if (mode === 'free') return []
+  return mode === 'cup' ? knockout(teamIds) : roundRobin(teamIds)
+}
+
+// 오늘 경기를 닫으면 안 되는 이유. 없으면 null
+export function closeBlocker(room) {
+  if (Object.values(room.courts).some((c) => c && !c.ended)) return '아직 진행 중인 경기가 있어요. 심판이 경기 끝을 누르거나 그 경기를 빼고 닫아 주세요'
+  if (Object.values(room.results).some((r) => !r.synced)) return '전광판이 결과를 리그로 옮기는 중이에요. 전광판을 켜 둔 채 잠시 뒤에 닫아 주세요'
+  return null
+}

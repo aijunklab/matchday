@@ -1,0 +1,36 @@
+/* 세 화면이 함께 쓰는 흰 기록판 톤 */
+@font-face { font-family: 'Pretendard'; src: url(fonts/PretendardVariable.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --paper: #fff;
+  --soft: #f6f6f4;
+  --ink: #111;
+  --sub: #888;
+  --faint: #b5b5b5;
+  --line: #e3e3e3;
+  --blue: #1f5fd6;
+  --red: #d63a3a;
+  --num: Bahnschrift, 'Barlow Semi Condensed', 'Segoe UI', sans-serif;
+  --text: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--paper); color: var(--ink); font-family: var(--text); -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: break-word; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.02em; }
+
+/* 버튼 두 가지: 검은 채움과 선 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; font-size: 16px; }
+.btn.line { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px #cfcfcf; }
+.btn:disabled { opacity: .35; cursor: default; }
+
+/* 연결 끊김 띠 */
+.offline { position: fixed; inset: 0 0 auto 0; z-index: 50; padding: 10px 16px; background: var(--ink); color: #fff; font-size: 15px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

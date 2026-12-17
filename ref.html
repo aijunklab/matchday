@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>심판</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ref.css">
+</head>
+<body>
+<div class="offline" id="offline" hidden>연결이 끊겼어요. 누른 점수는 다시 연결되면 올라가요</div>
+
+<!-- 1. 방 코드 -->
+<main class="join" id="join">
+  <div class="join-in">
+    <h1>방 코드 여섯 자리</h1>
+    <p class="hint">전광판 오른쪽 위에 있어요</p>
+    <div class="slots num" id="slots" aria-live="polite"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="err" id="joinErr" role="alert"></p>
+    <div class="pad num" id="pad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button class="ghost" data-k="clear">지우기</button><button>0</button><button class="ghost" data-k="back" aria-label="한 칸 지우기">⌫</button>
+    </div>
+  </div>
+</main>
+
+<!-- 2. 코트 고르기 -->
+<main class="pick" id="pick" hidden>
+  <header class="pick-head">
+    <div><h1 id="pickTitle"></h1><p class="hint">내가 심판 볼 코트를 누르세요</p></div>
+    <button class="btn line" id="leave">코드 바꾸기</button>
+  </header>
+  <ol class="courts" id="courts"></ol>
+</main>
+
+<!-- 3. 점수 -->
+<main class="score" id="score" hidden>
+  <header class="bar">
+    <button class="back" id="toPick">코트 바꾸기</button>
+    <span class="where"><b class="num" id="courtNo"></b><span id="goal"></span></span>
+    <span class="who" id="refName"></span>
+  </header>
+  <section class="halves">
+    <div class="half a">
+      <button class="hit" data-side="a" data-d="1" aria-label="청 팀 1점 올리기"></button>
+      <span class="team" id="nameA"></span>
+      <span class="big num" id="numA">0</span>
+      <span class="tip">누르면 +1</span>
+      <div class="tools"><button class="minus" data-side="a" data-d="-1" aria-label="청 팀 1점 내리기">−1</button><span class="plus" id="plusA"></span></div>
+    </div>
+    <div class="half b">
+      <button class="hit" data-side="b" data-d="1" aria-label="홍 팀 1점 올리기"></button>
+      <span class="team" id="nameB"></span>
+      <span class="big num" id="numB">0</span>
+      <span class="tip">누르면 +1</span>
+      <div class="tools"><button class="minus" data-side="b" data-d="-1" aria-label="홍 팀 1점 내리기">−1</button><span class="plus" id="plusB"></span></div>
+    </div>
+  </section>
+  <footer class="foot">
+    <span class="last" id="last">아직 누른 점수가 없어요</span>
+    <button class="end" id="end">경기 끝</button>
+  </footer>
+</main>
+
+<!-- 4. 끝나고 기다리기 -->
+<main class="wait" id="wait" hidden>
+  <header class="bar">
+    <button class="back" id="toPick2">코트 바꾸기</button>
+    <span class="where"><b class="num" id="courtNo2"></b></span>
+    <span></span>
+  </header>
+  <div class="wait-in">
+    <div id="final"><p class="done-h">경기 끝</p><div class="final" id="finalRow"></div></div>
+    <p class="wait-msg" id="waitMsg">다음 경기를 기다리고 있어요</p>
+    <p class="hint" id="waitNext"></p>
+  </div>
+</main>
+
+<script type="module" src="ref.mjs"></script>
+</body>
+</html>

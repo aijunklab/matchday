@@ -1,0 +1,124 @@
+/* 전광판: 프로젝터 16:9. 모든 크기를 화면 단위(--u)로 잡아 어떤 해상도에서도 같은 비율로 보인다 */
+:root { --u: min(1vw, 1.778vh); }
+html, body { height: 100%; overflow: hidden; background: var(--paper); }
+
+.stage { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 26%; grid-template-rows: minmax(0, 1fr); }
+
+/* 코트 칸 */
+.grid { display: grid; min-height: 0; grid-auto-rows: minmax(0, 1fr); border-right: 1px solid var(--line); }
+.grid[data-n="1"] { grid-template-columns: 1fr; }
+.grid[data-n="2"] { grid-template-columns: 1fr 1fr; }
+.grid[data-n="3"], .grid[data-n="4"] { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.grid[data-n="5"], .grid[data-n="6"] { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+/* 3코트 5코트는 마지막 코트를 두 칸 너비로 펼쳐 빈 칸을 남기지 않는다 */
+.grid[data-n="3"] .court:nth-child(3), .grid[data-n="5"] .court:nth-child(5) { grid-column: span 2; }
+
+.court { position: relative; container-type: size; display: grid; grid-template-rows: auto 1fr auto; padding: 5cqh 6cqw; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; }
+.c-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--sub); font-size: max(13px, min(6cqh, 4.6cqw)); }
+.c-no { color: var(--ink); font-size: max(16px, min(9cqh, 7cqw)); }
+.c-state { font-variant-numeric: tabular-nums; }
+.c-body { display: grid; align-content: center; gap: 4cqh; }
+.row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3cqw; }
+.row i { width: max(4px, 1.4cqw); height: 20cqh; }
+.row.a i { background: var(--blue); }
+.row.b i { background: var(--red); }
+.row .nm { font-size: max(15px, min(9cqh, 7.4cqw)); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .num { font-size: min(32cqh, 25cqw); line-height: .95; text-align: right; min-width: 1.2em; transition: color .4s; }
+.row.behind .num { color: var(--faint); }
+.row .num.pop { animation: pop .3s ease-out; }
+@keyframes pop { 35% { transform: translateY(-4%) scale(1.06); } }
+.c-foot { color: var(--sub); font-size: max(13px, min(6cqh, 4.6cqw)); line-height: 1; }
+
+/* 새 경기가 들어오면 두 줄이 차례로 들어온다 */
+.court.fresh .row { animation: enter .5s ease-out backwards; }
+.court.fresh .row.b { animation-delay: .08s; }
+@keyframes enter { from { opacity: 0; transform: translateY(12%); } }
+
+/* 경기 끝: 진 쪽은 흐려지고 아래 선이 4초 동안 차오른 뒤 다음 경기로 바뀐다 */
+/* 경기 끝: 오른쪽 위에 검은 "경기 끝" 딱지 + 이긴 쪽 이름 옆에 "승" (비기면 둘 다 "무") */
+.court.ended .c-state { padding: .2em .7em; border-radius: .4em; background: var(--ink); color: #fff; font-weight: 700; }
+.court.ended .row.win .nm::after, .court.ended .row.tie .nm::after { content: '승'; display: inline-block; margin-left: .4em; padding: .05em .4em; border-radius: .3em; background: var(--ink); color: #fff; font-size: .75em; vertical-align: .12em; }
+.court.ended .row.tie .nm::after { content: '무'; background: var(--sub); }
+.court.ended .row.win .num { color: var(--ink); }
+.court.ended .row.lose { opacity: .45; }
+.c-sweep { position: absolute; left: 0; bottom: 0; height: max(3px, 1.2cqh); width: 0; background: var(--ink); }
+.court.ended .c-sweep { animation: sweep 4s linear forwards; }
+@keyframes sweep { to { width: 100%; } }
+
+/* 비어 있는 코트 */
+.court.idle .row .nm { color: var(--faint); font-weight: 500; }
+
+/* 오른쪽 칸 */
+/* 코트 칸의 5cqh 여백은 바깥에 컨테이너가 없어 화면 높이의 5%로 잡힌다. 옆 칸 아래 여백도 같게 해서 시계 줄과 심판 이름 줄을 나란히 */
+.stage { --court-pb: 5vh; }
+.side { overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 1.8); padding: calc(var(--u) * 2.4) calc(var(--u) * 2.2) var(--court-pb); background: var(--soft); min-width: 0; }
+.title { margin: 0; font-size: calc(var(--u) * 2.3); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.code { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: calc(var(--u) * .8); padding: calc(var(--u) * 1.2) calc(var(--u) * 1.4); background: var(--paper); border-radius: calc(var(--u) * .8); box-shadow: inset 0 0 0 1px var(--line); }
+.code span { color: var(--sub); font-size: calc(var(--u) * 1.15); }
+.code-t { display: grid; gap: calc(var(--u) * .3); min-width: 0; }
+.code b { font-size: calc(var(--u) * 3.1); line-height: 1; letter-spacing: .03em; white-space: nowrap; }
+.code small { color: var(--sub); font-size: calc(var(--u) * .95); }
+.qr { width: calc(var(--u) * 7); aspect-ratio: 1; }
+.qr svg { display: block; width: 100%; height: 100%; }
+.block h2 { margin: 0 0 calc(var(--u) * .7); padding-bottom: calc(var(--u) * .5); border-bottom: 2px solid var(--ink); font-size: calc(var(--u) * 1.2); font-weight: 700; }
+.block ol { list-style: none; margin: 0; padding: 0; }
+.block li { display: grid; align-items: baseline; gap: calc(var(--u) * .8); padding: calc(var(--u) * .55) 0; border-bottom: 1px solid var(--line); font-size: calc(var(--u) * 1.2); }
+.block li > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank li { grid-template-columns: calc(var(--u) * 1.6) 1fr auto; }
+.rank .r { font-family: var(--num); font-weight: 600; color: var(--sub); }
+.rank li:first-child .r { color: var(--ink); }
+.rank .w { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--sub); }
+.rank .w b { color: var(--ink); font-weight: 600; margin-right: calc(var(--u) * .4); }
+/* 두 팀을 같은 굵기로 위아래에 두고 VS는 왼쪽 칸에 작게 */
+.queue li { grid-template-columns: calc(var(--u) * 2) minmax(0, 1fr); row-gap: calc(var(--u) * .2); column-gap: calc(var(--u) * .5); }
+.queue li > span:first-child { grid-column: 2; }
+.queue li em { font-style: normal; font-weight: 800; font-size: calc(var(--u) * .95); letter-spacing: .02em; color: var(--sub); }
+.queue li:first-child > span { font-weight: 700; }
+.empty { color: var(--faint); font-size: calc(var(--u) * 1.15); padding: calc(var(--u) * .6) 0; }
+.queue li.empty { display: block; }
+/* 순위·다음 순서가 길면 그 칸이 줄어들고 아래 시계와 전체 화면 버튼은 늘 보이게 */
+.side > * { flex-shrink: 0; }
+.side > .block { flex-shrink: 1; min-height: 0; overflow: hidden; }
+.side li[hidden] { display: none; }
+.side-foot { margin-top: auto; display: flex; align-items: flex-end; gap: calc(var(--u) * .8); }
+.side-foot .num { margin-right: auto; font-size: calc(var(--u) * 2); line-height: 1; color: var(--sub); }
+.side-foot .btn { min-height: 0; padding: calc(var(--u) * .6) calc(var(--u) * 1); font-size: calc(var(--u) * 1); }
+:fullscreen #full { display: none; }
+
+.nocode { display: grid; place-content: center; height: 100%; text-align: center; }
+.nocode h1 { margin: 0 0 10px; font-size: 28px; }
+.nocode p { margin: 0; color: var(--sub); font-size: 17px; }
+
+/* 짝 리그: 순위 대신 오늘 반 진행 */
+.prog p { display: flex; align-items: baseline; gap: calc(var(--u) * .5); margin: calc(var(--u) * .4) 0 calc(var(--u) * .8); }
+.prog p b { font-size: calc(var(--u) * 3.4); line-height: 1; }
+.prog p span { color: var(--sub); font-size: calc(var(--u) * 1.3); }
+.prog .bar { height: calc(var(--u) * .45); background: var(--line); }
+.prog .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .6s; }
+/* 용병: 이름 옆 검은 꼬리표. 프로젝터 뒤에서도 점수 없이 뛰는 아이가 보이게 */
+.merc { display: inline-block; margin: 0 .15em 0 .25em; padding: .08em .35em; border-radius: .25em; background: var(--ink); color: #fff; font-size: .62em; font-weight: 700; vertical-align: .18em; line-height: 1.3; }
+
+/* 순위판: 전광판 위를 덮는다. 위의 선이 줄어들며 30초 뒤 닫힌다 */
+.ranks { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 2.4); background: var(--paper); animation: rIn .25s ease-out; }
+@keyframes rIn { from { opacity: 0; } }
+.r-timer { position: absolute; left: 0; top: 0; height: calc(var(--u) * .4); width: 100%; background: var(--ink); transform-origin: left; }
+.ranks.run .r-timer { animation: drain 30s linear forwards; }
+@keyframes drain { to { transform: scaleX(0); } }
+.r-head { display: flex; align-items: center; gap: calc(var(--u) * 3); padding-bottom: calc(var(--u) * 1.2); border-bottom: 2px solid var(--ink); }
+.r-head h2 { margin: 0; font-size: calc(var(--u) * 3); letter-spacing: -0.03em; }
+.r-tabs { display: flex; gap: calc(var(--u) * .4); }
+.r-tabs button { padding: calc(var(--u) * .7) calc(var(--u) * 1.8); border-radius: calc(var(--u) * .7); box-shadow: inset 0 0 0 1px #cfcfcf; font-size: calc(var(--u) * 1.9); font-weight: 700; }
+.r-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.r-head .btn { min-height: 0; padding: calc(var(--u) * .8) calc(var(--u) * 2); font-size: calc(var(--u) * 1.6); }
+.r-head small { margin-left: auto; color: var(--sub); font-size: calc(var(--u) * 1.1); }
+/* 행이 많으면 세로로 채우고 옆 단으로 넘긴다. 프로젝터 한 화면에 다 들어가게 */
+.r-list { list-style: none; margin: 0; padding: calc(var(--u) * 1) 0 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 10), minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); column-gap: calc(var(--u) * 4); min-height: 0; }
+/* 한 줄로만 보일 때는 가운데로 모아 이름과 점수 사이가 멀어지지 않게 */
+.ranks.one { padding-inline: max(calc(var(--u) * 4), calc((100vw - var(--u) * 64) / 2)); }
+.r-list li { display: grid; grid-template-columns: calc(var(--u) * 3) minmax(0, 1fr) auto calc(var(--u) * 5.5); align-items: center; gap: calc(var(--u) * 1); border-bottom: 1px solid var(--line); font-size: var(--fs, calc(var(--u) * 1.9)); min-height: 0; }
+.r-list .r { font-family: var(--num); font-weight: 600; color: var(--sub); }
+.r-list li.top .r { color: var(--ink); }
+.r-list .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-list .pt { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 1.25em; }
+.r-list .g { color: var(--sub); font-size: .75em; text-align: right; }
+.r-list .empty { grid-column: 1; }

@@ -1,0 +1,110 @@
+/* 심판 화면: 태블릿 가로·세로와 폰 */
+body { overflow: hidden; height: 100dvh; }
+main { height: 100dvh; }
+.hint { margin: 6px 0 0; color: var(--sub); font-size: 16px; }
+
+/* 1. 방 코드 */
+.join { display: grid; place-items: center; padding: 24px; }
+.join-in { width: min(400px, 100%); text-align: center; }
+.join h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 28px 0 8px; }
+.slots i { height: 72px; display: grid; place-items: center; border-bottom: 3px solid var(--line); font-style: normal; font-size: 48px; transition: border-color .15s; }
+.slots i.on { border-color: var(--ink); }
+.slots.shake { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.err { min-height: 22px; margin: 6px 0 14px; color: var(--red); font-size: 15px; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pad button { height: 68px; border-radius: 12px; background: var(--soft); font-size: 30px; transition: background .1s; }
+.pad button:active { background: #e9e9e6; }
+.pad .ghost { background: none; font-family: var(--text); font-size: 16px; color: var(--sub); }
+
+/* 2. 코트 고르기 */
+.pick { display: flex; flex-direction: column; padding: 28px clamp(20px, 5vw, 48px); overflow-y: auto; }
+.pick-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
+.pick-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.courts { list-style: none; margin: 0; padding: 0; }
+.courts li { border-bottom: 1px solid var(--line); }
+.courts button { width: 100%; display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 16px; padding: 24px 4px; text-align: left; }
+.courts button:active { background: var(--soft); }
+.courts .no { font-size: 40px; line-height: 1; }
+.courts .no small { font-family: var(--text); font-size: 15px; font-weight: 500; margin-left: 2px; }
+.courts .vs { display: grid; gap: 8px; font-size: 19px; }
+.courts .vs span { display: flex; align-items: center; gap: 10px; }
+.courts .vs i { width: 4px; height: 18px; flex: none; }
+.courts .st { color: var(--sub); font-size: 15px; text-align: right; display: grid; gap: 4px; }
+.courts .st .num { color: var(--ink); font-size: 30px; line-height: 1; }
+.courts .idle .vs, .courts .idle .no { color: var(--faint); }
+
+/* 3. 점수 */
+.score, .wait { display: flex; flex-direction: column; }
+.bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.back { justify-self: start; padding: 10px 6px; color: var(--sub); }
+.where { display: flex; align-items: baseline; gap: 14px; }
+.where b { font-size: 22px; }
+#goal { color: var(--sub); }
+#goal.due { color: var(--ink); font-weight: 700; }
+.who { justify-self: end; color: var(--sub); }
+
+.halves { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+.half { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.half + .half { border-left: 1px solid var(--line); }
+.half::before { content: ''; position: absolute; inset: 0 0 auto; height: 10px; background: var(--c); }
+.half.a { --c: var(--blue); }
+.half.b { --c: var(--red); }
+/* 어느 쪽이 청이고 홍인지 바탕만 봐도 알게 아주 옅게 깐다 */
+.half { background: color-mix(in srgb, var(--c) 3.5%, var(--paper)); }
+/* 누른 순간 그 팀 색이 아주 옅게 번진다 */
+.half::after { content: ''; position: absolute; inset: 0; background: var(--c); opacity: 0; pointer-events: none; transition: opacity .35s; }
+.half.flash::after { opacity: .07; transition: none; }
+.hit { position: absolute; inset: 0; z-index: 1; }
+.team { position: relative; font-size: clamp(18px, 2.6vmin, 26px); font-weight: 600; text-align: center; padding: 0 64px; pointer-events: none; }
+.big { position: relative; font-size: clamp(120px, 36vmin, 340px); line-height: .9; pointer-events: none; color: var(--ink); }
+.big.pop { animation: pop .22s ease-out; }
+@keyframes pop { 40% { transform: scale(1.08); } }
+.tip { position: relative; color: var(--sub); font-size: 15px; pointer-events: none; transition: opacity .4s; }
+.score.used .tip { opacity: 0; }
+.ghost-up { position: absolute; z-index: 2; font-family: var(--num); font-weight: 600; font-size: 44px; color: var(--c); pointer-events: none; animation: rise .7s ease-out forwards; }
+@keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-70px); } }
+
+.tools { position: absolute; z-index: 2; inset: auto 16px 16px 16px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+.tools button { pointer-events: auto; min-width: 76px; height: 60px; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px #cfcfcf; font-family: var(--num); font-weight: 600; font-size: 24px; }
+.tools .minus { color: var(--sub); }
+.plus { display: flex; gap: 10px; }
+.plus button { color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
+
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.last { color: var(--sub); font-size: 16px; }
+.last b { color: var(--ink); font-weight: 600; }
+.end { min-height: 56px; padding: 0 28px; border-radius: 12px; box-shadow: inset 0 0 0 1px #cfcfcf; font-size: 18px; font-weight: 700; transition: background .2s, color .2s, padding .2s; }
+.end.due { background: var(--ink); color: #fff; box-shadow: none; padding: 0 44px; }
+.end.arm { background: var(--red); color: #fff; box-shadow: none; }
+
+/* 4. 끝나고 기다리기 */
+.wait-in { flex: 1; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; }
+.final { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(16px, 4vw, 48px); margin-bottom: 28px; }
+.final .t { display: grid; gap: 8px; justify-items: center; }
+.final .t span { font-size: 18px; font-weight: 600; }
+.final .t i { width: 40px; height: 6px; }
+.final .t .num { font-size: clamp(80px, 20vmin, 180px); line-height: .9; }
+.final .t.lose .num { color: var(--faint); }
+.final .sep { font-family: var(--num); font-size: clamp(40px, 8vmin, 72px); color: #cfcfcf; }
+.done-h { margin: 0 0 18px; font-size: 18px; font-weight: 700; }
+.wait-msg { margin: 0; font-size: 22px; font-weight: 700; }
+.wait-msg::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%; background: var(--ink); vertical-align: middle; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .2; } }
+
+/* 세로로 든 태블릿과 폰: 위아래로 나눈다 */
+@media (orientation: portrait) {
+  .halves { grid-template-columns: none; grid-template-rows: 1fr 1fr; }
+  .half + .half { border-left: 0; border-top: 1px solid var(--line); }
+  .big { font-size: clamp(110px, 26vh, 300px); }
+  .bar { font-size: 15px; }
+  .who { font-size: 14px; }
+}
+@media (max-width: 560px) {
+  .courts button { grid-template-columns: 64px 1fr; }
+  .courts .st { grid-column: 2; text-align: left; }
+  .courts .st { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 12px; }
+  .foot { padding: 10px 12px; }
+  .last { font-size: 14px; }
+}

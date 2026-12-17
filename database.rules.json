@@ -1,0 +1,32 @@
+{
+  "rules": {
+    "teachers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "$code.matches(/^[0-9]{6}$/)",
+        ".write": "auth != null && (data.exists() ? data.child('owner').val() === auth.uid : newData.child('owner').val() === auth.uid)",
+        "courts": {
+          "$c": {
+            ".write": "data.exists() && newData.exists() && newData.child('matchId').val() === data.child('matchId').val() && newData.child('a/label').val() === data.child('a/label').val() && newData.child('b/label').val() === data.child('b/label').val() && newData.child('ref').val() === data.child('ref').val() && newData.child('startedAt').val() === data.child('startedAt').val() && !(data.child('ended').val() === true && newData.child('ended').val() !== true)",
+            "a": { "sa": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" } },
+            "b": { "sb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" } },
+            "ended": { ".validate": "newData.isBoolean()" }
+          }
+        },
+        "results": {
+          "$m": {
+            ".write": "!data.exists() && newData.child('synced').val() === false",
+            "sa": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "sb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "synced": { ".validate": "newData.isBoolean()" }
+          }
+        }
+      }
+    }
+  }
+}

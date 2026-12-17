@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전광판</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<div class="offline" id="offline" hidden>연결이 끊겼어요. 다시 연결되면 점수가 맞춰져요</div>
+
+<div class="stage" id="stage" hidden>
+  <section class="grid" id="grid"></section>
+  <aside class="side">
+    <h1 class="title" id="title"></h1>
+    <div class="code">
+      <div class="code-t"><span>심판 코드</span><b class="num" id="code"></b><small>카메라로 찍어도 돼요</small></div>
+      <div class="qr" id="qr" role="img" aria-label="심판 화면으로 가는 QR 코드"></div>
+    </div>
+    <section class="block" id="rankBlock">
+      <h2>순위</h2>
+      <ol class="rank" id="rank"></ol>
+    </section>
+    <section class="block prog" id="progBlock" hidden>
+      <h2 id="progName"></h2>
+      <p><b class="num" id="progDone"></b><span class="num" id="progTotal"></span></p>
+      <div class="bar"><i id="progBar"></i></div>
+    </section>
+    <section class="block">
+      <h2>다음 순서</h2>
+      <ol class="queue" id="queue"></ol>
+    </section>
+    <footer class="side-foot">
+      <span class="num" id="clock"></span>
+      <button class="btn line" id="login" hidden>선생님 로그인</button>
+      <button class="btn line" id="rankOpen" hidden>순위</button>
+      <button class="btn line" id="full">전체 화면</button>
+    </footer>
+  </aside>
+</div>
+
+<section class="ranks" id="ranks" hidden role="dialog" aria-modal="true" aria-labelledby="ranksTitle">
+  <span class="r-timer" id="rTimer"></span>
+  <header class="r-head">
+    <h2 id="ranksTitle">순위</h2>
+    <nav class="r-tabs" id="rTabs"></nav>
+    <small>30초 뒤 저절로 닫혀요</small>
+    <button class="btn line" id="rankClose">닫기</button>
+  </header>
+  <ol class="r-list" id="rList"></ol>
+</section>
+
+<main class="nocode" id="nocode" hidden>
+  <h1>열린 경기가 없어요</h1>
+  <p>선생님 화면에서 오늘 경기 시작을 누르면 전광판이 열려요</p>
+</main>
+
+<template id="courtTpl">
+  <article class="court">
+    <header class="c-head"><span class="c-no num"></span><span class="c-state"></span></header>
+    <div class="c-body">
+      <div class="row a"><i></i><span class="nm"></span><b class="num"></b></div>
+      <div class="row b"><i></i><span class="nm"></span><b class="num"></b></div>
+    </div>
+    <footer class="c-foot"></footer>
+    <span class="c-sweep"></span>
+  </article>
+</template>
+
+<script type="module" src="board.mjs"></script>
+</body>
+</html>
