@@ -291,6 +291,7 @@ export function sanitizeRoom(raw) {
     title: str(r.title, 30),
     leagueId: id(r.leagueId),
     createdAt: time(r.createdAt),
+    closing: r.closing === true,
     settings: sanitizeSettings(r.settings),
     courts,
     queue: list(r.queue).filter((q) => isObj(q) && id(q.matchId)).slice(0, 50)
@@ -506,9 +507,12 @@ export function buildMatches(mode, teamIds) {
   return mode === 'cup' ? knockout(teamIds) : roundRobin(teamIds)
 }
 
-// 오늘 경기를 닫으면 안 되는 이유. 없으면 null
-export function closeBlocker(room) {
-  if (Object.values(room.courts).some((c) => c && !c.ended)) return '아직 진행 중인 경기가 있어요. 심판이 경기 끝을 누르거나 그 경기를 빼고 닫아 주세요'
-  if (Object.values(room.results).some((r) => !r.synced)) return '전광판이 결과를 리그로 옮기는 중이에요. 전광판을 켜 둔 채 잠시 뒤에 닫아 주세요'
-  return null
+// 오늘 경기 닫기: 끝난 결과는 기다리지 않고 다 옮기고 안 끝난 경기는 기록 없이 대진으로 돌린다
+export function finishToday(league, room, code) {
+  const L = syncResults(league, room, Infinity).league
+  // 짝 리그는 경기 기록에서 승점을 다시 계산하니 점수 없는 경기를 남기지 않는다
+  if (L.settings.mode === 'pairs') for (const c of L.classes) c.games = c.games.filter((g) => g.sa !== null)
+  if (L.settings.mode === 'free') L.matches = L.matches.filter((m) => L.results.some((r) => r.matchId === m.id))
+  if (L.room === code) Object.assign(L, { room: null, today: null, courtRefs: {} })
+  return L
 }

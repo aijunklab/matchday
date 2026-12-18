@@ -49,11 +49,18 @@ function join(c) {
   let first = true
   unwatch = store.watchRoom(c, (r) => {
     if (first && !r) { badCode(); return }
+    if (!r && room) { ended(); return }
     first = false
     code = c
     room = r
     render()
   })
+}
+function ended() {
+  unwatch?.(); unwatch = null
+  code = ''; court = 0; typed = ''; room = null
+  remember(); drawSlots(); show('join')
+  $('joinErr').textContent = '오늘 경기가 끝났어요. 수고했어요'
 }
 function badCode() {
   unwatch?.(); unwatch = null

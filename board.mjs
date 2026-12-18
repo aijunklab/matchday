@@ -238,7 +238,7 @@ tick()
 // 선생님 계정으로 열린 전광판만 한다. 탭이 둘이어도 assign은 트랜잭션이라 겹치지 않는다
 let busy = false
 async function host() {
-  if (busy || !room || !league || !user || user.uid !== room.owner) return
+  if (busy || !room || room.closing || !league || !user || user.uid !== room.owner) return
   busy = true
   try {
     const now = Date.now()
@@ -289,7 +289,11 @@ if (!/^\d{6}$/.test(code)) $('nocode').hidden = false
 else {
   if (isFake) store.signIn()
   store.watchRoom(code, (r) => {
-    if (!r) { $('stage').hidden = true; $('nocode').hidden = false; return }
+    if (!r) {
+      // 보고 있던 방이 사라졌으면 선생님이 닫은 것
+      if (room) { $('nocode').querySelector('h1').textContent = '오늘 경기가 끝났어요'; $('nocode').querySelector('p').textContent = '모두 수고했어요. 결과는 선생님 리그에 저장됐어요' }
+      room = null; $('stage').hidden = true; $('nocode').hidden = false; return
+    }
     const ownerChanged = !room || room.owner !== r.owner || room.leagueId !== r.leagueId
     room = r
     if (ownerChanged) watchLeagueIfOwner()

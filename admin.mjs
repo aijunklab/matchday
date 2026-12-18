@@ -3,6 +3,7 @@ import { openStore, withMode } from './store.mjs'
 import * as L from './logic.mjs'
 import { demoBoard, runDemo } from './hello-demo.mjs'
 import { classStandings, classProgress } from './pairs.mjs'
+import { saveResults, closeToday } from './host.mjs'
 
 const $ = (id) => document.getElementById(id)
 const app = $('app')
@@ -26,6 +27,8 @@ const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 const newId = (p) => p + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6)
 const MODE_NAME = { league: '리그전', cup: '토너먼트', leagueCup: '리그 후 결선', free: '그냥 점수판', pairs: '짝 바꾸기 리그' }
 let clsTab = null // 짝 리그: 지금 보는 반
+let openCls = null // 리그 카드에서 고른 반 (리그를 열 때 그 반을 띄운다)
+let liveRoom = null // 끝난 결과를 옮길 방: 리그 화면이든 목록이든 지금 경기 중인 방
 
 // ---------- 짝 바꾸기 리그 ----------
 const isPairs = () => cur?.settings.mode === 'pairs'
@@ -175,12 +178,13 @@ addEventListener('hashchange', route)
 function closeLeague() {
   offLeague?.(); offLeague = null
   offRoom?.(); offRoom = null
-  cur = null; room = null; picked = null; fixing = null; clsTab = null
+  cur = null; room = null; picked = null; fixing = null; clsTab = null; liveRoom = null
 }
 
 function openLeague(id, tab) {
   if (cur?.id !== id) {
     closeLeague()
+    clsTab = openCls; openCls = null
     offLeague = store.watchLeague(user.uid, id, (l) => {
       if (!l) { location.hash = '#/'; return }
       cur = l
@@ -199,7 +203,9 @@ function watchRoomOf(l) {
   if (!l.room) return
   offRoom = store.watchRoom(l.room, (r) => {
     room = r && { ...r, __code: l.room }
-    if (!r && cur?.room === l.room) save({ ...cur, room: null }) // 방이 없어졌으면 리그에서도 지운다
+    liveRoom = r && { room: r, code: l.room }
+    // 방이 없어졌으면 리그에서도 지운다. 전광판이 쓴 결과를 덮지 않게 트랜잭션으로
+    if (!r && cur?.room === l.room) store.changeLeague(user.uid, cur.id, (lg) => (lg.room === l.room ? { ...lg, room: null, today: null, courtRefs: {} } : false))
     redraw()
   })
 }
@@ -238,19 +244,19 @@ function drawHello() {
 // ---------- 리그 목록 ----------
 const dateOf = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일` }
 
-// 목록에서 바로 시작: 준비된 리그만
+// 목록에서 오늘 경기 탭으로 바로 가기: 준비된 리그만. 출석과 고정 심판을 거쳐 시작한다
 function quickStart(l) {
   if (l.room) return ''
   // 경기는 한 번에 하나만 연다. 버튼을 숨기면 왜 없는지 모르니 이유를 적는다
-  if (leagues.some((x) => x.room)) return '<p class="quick note">경기 중인 리그를 닫으면 여기서 바로 시작할 수 있어요</p>'
+  if (leagues.some((x) => x.room)) return '<p class="quick note">경기 중인 리그를 닫으면 오늘 경기를 열 수 있어요</p>'
   if (l.settings.mode === 'pairs') {
     const ready = l.classes.filter((c) => c.students.length >= 4)
     if (!ready.length) return ''
-    return `<div class="quick">${ready.map((c) => `<button class="btn sm" data-act="quickStart" data-v="${e(l.id)}|${e(c.id)}">${l.classes.length > 1 ? e(c.name) + ' 시작' : '오늘 경기 시작'}</button>`).join('')}</div>`
+    return `<div class="quick">${ready.map((c) => `<button class="btn sm" data-act="quickOpen" data-v="${e(l.id)}|${e(c.id)}">${l.classes.length > 1 ? e(c.name) + ' 오늘 경기 열기' : '오늘 경기 열기'}</button>`).join('')}</div>`
   }
   const left = l.matches.some((m) => !l.results.some((r) => r.matchId === m.id))
   if (l.teams.length < 2 || (l.settings.mode !== 'free' && !left)) return ''
-  return `<div class="quick"><button class="btn sm" data-act="quickStart" data-v="${e(l.id)}|">오늘 경기 시작</button></div>`
+  return `<div class="quick"><button class="btn sm" data-act="quickOpen" data-v="${e(l.id)}|">오늘 경기 열기</button></div>`
 }
 
 function pairCard(l) {
@@ -311,7 +317,7 @@ async function drawList() {
     ${live ? liveBand(live) : ''}
     <div class="cards">${leagues.map(leagueCard).join('')}
       <button class="card new" data-act="newLeague"><i aria-hidden="true">+</i>새 리그 만들기<small>누르면 바로 만들어지고 이름은 안에서 바꿔요</small></button></div>`
-  if (live) offLive = store.watchRoom(live.room, drawLiveCourts)
+  if (live) offLive = store.watchRoom(live.room, (r) => { liveRoom = r && { room: r, code: live.room }; drawLiveCourts(r) })
 }
 
 // ---------- 리그 ----------
@@ -476,7 +482,7 @@ function drawToday() {
         <div class="btns"><a class="btn" href="${withMode('board.html?code=' + code)}" target="_blank" rel="noopener">전광판 열기</a>
         <button class="btn line" data-act="copyRef">심판 주소 복사</button></div></div>
       <p class="lead">전광판은 이 계정으로 로그인한 기기에서 열어 주세요. 아이들은 태블릿에서 심판 주소를 열고 코드를 넣으면 돼요</p>
-      <div class="close-row"><button class="btn line" data-act="closeRoom">오늘 경기 닫기</button><span>결과는 리그에 남고 다음 시간에 이어서 해요</span></div>
+      <div class="close-row"><button class="btn line" data-act="closeRoom">오늘 경기 닫기</button><span>${Object.values(room.courts).some((m) => m && !m.ended) ? '하던 경기는 다음 시간에 처음부터 다시 해요. 점수를 살리려면 코트 ⋯에서 경기 끝내기' : '끝난 경기는 리그에 남고 다음 시간에 이어서 해요'}</span></div>
     </section>
     ${side}
     <section class="part second">
@@ -512,7 +518,7 @@ function drawCourtStatus(c, m) {
   return `<li>${no}
     <span class="vs"><span><i style="background:var(--blue)"></i>${e(sideName(m, 'a'))}</span><span><i style="background:var(--red)"></i>${e(sideName(m, 'b'))}</span></span>
     <span class="sc">${m.a.sa} : ${m.b.sb}</span>
-    <span class="meta">${m.ended ? (Date.now() - (room?.results?.[m.matchId]?.endedAt || Date.now()) > 15000 ? '<span class="stale">경기 끝. 전광판을 열어야 결과가 순위에 들어가요</span>' : '<span>경기 끝. 결과를 순위에 넣는 중이에요</span>') : `<span>${m.ref ? '심판 ' + e(refName(c, m)) : '심판 자유'}</span><span class="${stale ? 'stale' : ''}">${m.lastTap ? '마지막 입력 ' + ago(tap) : '아직 입력 없음'}</span>
+    <span class="meta">${m.ended ? '<span>경기 끝. 결과를 순위에 넣는 중이에요</span>' : `<span>${m.ref ? '심판 ' + e(refName(c, m)) : '심판 자유'}</span><span class="${stale ? 'stale' : ''}">${m.lastTap ? '마지막 입력 ' + ago(tap) : '아직 입력 없음'}</span>
       <button class="dots" data-act="cmenu" data-v="${c}" aria-expanded="${menuCourt === c}" aria-label="${c}코트 경기 관리">⋯</button>`}</span>
     ${menuCourt === c && !m.ended ? `<div class="cmenu"><button data-act="fix" data-v="${c}">점수 고치기</button><button data-act="endCourt" data-v="${c}">경기 끝내기</button><button data-act="skipCourt" data-v="${c}">경기 빼기</button></div>` : ''}
     ${fix}</li>`
@@ -571,13 +577,11 @@ app.addEventListener('click', async (ev) => {
     downloadCsv((cur.title || '리그') + ' ' + todayDate(), leagueCsv(cur))
     return toast('엑셀 파일을 받았어요')
   }
-  if (act === 'quickStart') {
+  if (act === 'quickOpen') {
     const [lid, cid] = v.split('|')
-    const l = leagues.find((x) => x.id === lid)
-    if (!l) return
-    el.disabled = true
-    await startAndOpen(l, cid || null)
-    return drawList()
+    openCls = cid || null
+    location.hash = `#/l/${lid}/today`
+    return
   }
   if (act === 'delCard') {
     if (el.dataset.armed !== '1') {
@@ -725,16 +729,14 @@ app.addEventListener('click', async (ev) => {
       const c = Number(v), a = $('fa' + c).value, b = $('fb' + c).value
       if (a && a === b) return toast('서로 다른 팀을 골라 주세요')
       const id = 'F' + (cur.matches.length + 1) + Date.now().toString(36).slice(-3)
-      if (a && b) await save({ ...cur, matches: [...cur.matches, { id, a, b, round: 1, stage: 'league' }] })
+      if (a && b) await store.changeLeague(user.uid, cur.id, (lg) => ({ ...lg, matches: [...lg.matches, { id, a, b, round: 1, stage: 'league' }] }))
       await store.assign(cur.room, { court: c, matchId: id }, { a: a ? membersOf(a) : '청', b: b ? membersOf(b) : '홍', ref: null })
       break
     }
     case 'closeRoom': {
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = '한 번 더 누르면 닫혀요'; return }
-      const why = L.closeBlocker(room)
-      if (why) return toast(why)
-      await store.closeRoom(cur.room)
-      await save({ ...cur, room: null, courtRefs: {}, today: null })
+      el.disabled = true
+      await closeToday(store, user.uid, cur.room)
       toast('오늘 경기를 닫았어요')
       break
     }
@@ -817,14 +819,19 @@ app.addEventListener('focusout', () => setTimeout(() => { if (cur && !app.contai
 setInterval(() => { if (cur && location.hash.endsWith('/today') && room) redraw('today') }, 5000)
 
 // ---------- 시작 ----------
-// 7일 지난 방 중 결과를 다 옮긴 방만 지운다 (깜빡 안 닫은 방이 쌓이지 않게)
+// 7일 지난 방은 닫기와 똑같이 끝난 결과를 리그에 넣고 닫는다 (깜빡 안 닫은 방이 쌓이지 않게)
 async function cleanupRooms() {
   const old = (await store.myRooms(user.uid)).filter((r) => Date.now() - r.createdAt > 7 * 864e5)
-  for (const { code } of old) {
-    const r = await new Promise((res) => { const off = store.watchRoom(code, (x) => { queueMicrotask(() => off()); res(x) }) })
-    if (r && !Object.values(r.results).some((x) => !x.synced)) await store.closeRoom(code)
-  }
+  for (const { code } of old) await closeToday(store, user.uid, code)
 }
+
+// 끝난 결과는 선생님 화면도 리그로 옮긴다. 전광판을 안 켜도 순위에 들어가게
+let syncing = false
+setInterval(async () => {
+  if (syncing || !user || !liveRoom || liveRoom.room.closing) return
+  syncing = true
+  try { await saveResults(store, user.uid, liveRoom.room, liveRoom.code) } catch (err) { console.error('sync', err) } finally { syncing = false }
+}, 1000)
 
 store.onConnection((ok) => { $('offline').hidden = ok })
 store.onUser((u) => {

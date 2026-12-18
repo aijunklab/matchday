@@ -124,10 +124,12 @@ export function createFakeStore({ storage = globalThis.localStorage, channel = n
     }),
     assign: (code, { court, matchId }, labels) => change(code, (room) => {
       room.courts = room.courts || {}
+      if (room.closing) return false
       // 전광판 탭이 둘이어도 같은 경기가 두 코트에 들어가지 않게 방 전체를 본다
       if (room.courts[court] || room.results?.[matchId] || Object.values(room.courts).some((c) => c?.matchId === matchId)) return false
       room.courts[court] = { matchId, a: { label: labels.a, sa: 0 }, b: { label: labels.b, sb: 0 }, ref: labels.ref ?? null, startedAt: Date.now(), lastTap: null, ended: false }
     }),
+    setClosing: (code) => change(code, (room) => { room.closing = true }),
     clearCourt: (code, court) => change(code, (room) => { if (room.courts) room.courts[court] = null }),
     markSynced: (code, matchId) => change(code, (room) => {
       if (!room.results?.[matchId]) return false

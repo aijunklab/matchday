@@ -13,6 +13,7 @@
 
 - `logic.mjs`: 순수 로직(팀 짜기·대진·배정·순위·데이터 검사). 테스트는 `tests/`.
 - `pairs.mjs`: 짝 바꾸기 리그 점수·순위·대진(승점은 저장하지 않고 경기·출석 기록에서 다시 계산). 설계 `docs/superpowers/specs/2026-12-17-pair-rotation-league-design.md`.
+- `host.mjs`: 끝난 결과를 리그로 옮기기(saveResults)와 오늘 경기 닫기(closeToday). 선생님 화면이 쓴다. 닫으면 끝난 경기는 저장하고 안 끝난 경기는 기록 없이 대진으로 돌린다.
 - `store.mjs` → `store-fake.mjs` / `store-firebase.mjs`: 같은 인터페이스의 저장소.
 - `admin.html`(선생님) · `board.html`(전광판, 배정 호스트) · `ref.html`(심판).
 

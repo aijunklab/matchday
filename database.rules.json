@@ -20,7 +20,7 @@
         },
         "results": {
           "$m": {
-            ".write": "!data.exists() && newData.child('synced').val() === false",
+            ".write": "!data.exists() && newData.child('synced').val() === false && data.parent().parent().child('owner').exists()",
             "sa": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
             "sb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
             "synced": { ".validate": "newData.isBoolean()" }

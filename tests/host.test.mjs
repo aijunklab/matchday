@@ -82,16 +82,11 @@ test('boardSummary: 다음 순서와 순위 이름표에 실력·성별이 없�
   assert.ok(!text.includes('skill') && !text.includes('gender'))
 })
 
-import { buildMatches, closeBlocker } from '../logic.mjs'
+import { buildMatches } from '../logic.mjs'
 test('buildMatches: 방식마다 대진', () => {
   const ids = teams.map((t) => t.id)
   assert.equal(buildMatches('league', ids).length, 6)
   assert.equal(buildMatches('leagueCup', ids).length, 6)
   assert.equal(buildMatches('cup', ids).length, 3)
   assert.deepEqual(buildMatches('free', ids), [])
-})
-test('closeBlocker: 진행 중이거나 옮기지 않은 결과가 있으면 이유를 준다', () => {
-  assert.equal(closeBlocker(room()), null)
-  assert.match(closeBlocker(room({ courts: { 1: { matchId: 'L1-1', a: { label: 'x', sa: 3 }, b: { label: 'y', sb: 1 } } } })), /진행/)
-  assert.match(closeBlocker(room({ results: { 'L1-1': { sa: 1, sb: 0, endedAt: 1, synced: false } } })), /옮기/)
 })

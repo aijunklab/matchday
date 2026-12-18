@@ -106,9 +106,12 @@ export function createFirebaseStore() {
       })
     },
     assign: (code, { court, matchId }, labels) => changeRoom(code, (room) => {
+      if (room.closing) return false
       if (room.courts[court] || room.results[matchId] || Object.values(room.courts).some((c) => c?.matchId === matchId)) return false
       room.courts[court] = { matchId, a: { label: labels.a, sa: 0 }, b: { label: labels.b, sb: 0 }, ref: labels.ref ?? null, startedAt: Date.now(), lastTap: null, ended: false }
     }),
+    // 닫는 중: 전광판이 더 배정하지 않는다
+    setClosing: (code) => changeRoom(code, (room) => { room.closing = true }),
     clearCourt: (code, court) => changeRoom(code, (room) => { room.courts[court] = null }),
     markSynced: (code, matchId) => changeRoom(code, (room) => {
       if (!room.results[matchId]) return false
