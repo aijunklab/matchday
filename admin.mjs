@@ -227,8 +227,8 @@ function drawHello() {
       </div>
       <div class="stage">${demoBoard()}<img class="watch" src="assets/teacher-watch.png" alt=""></div>
       <ol class="how">
-        <li><b>1</b><strong>명단 넣기</strong><span>이름과 성별과 수준을 골라 한 명씩</span></li>
-        <li><b>2</b><strong>팀 짜기</strong><span>무작위나 수준 고르게 한 번에</span></li>
+        <li><b>1</b><strong>경기 정하기</strong><span>경기 방식과 코트 수를 먼저 골라요</span></li>
+        <li><b>2</b><strong>명단 넣고 팀 짜기</strong><span>무작위나 수준 고르게 한 번에</span></li>
         <li><b>3</b><strong>오늘 경기 시작</strong><span>전광판을 띄우고 코드만 알려 주면 끝</span></li>
       </ol>
     </div>`
@@ -256,7 +256,7 @@ function quickStart(l) {
 function pairCard(l) {
   const kids = l.classes.reduce((a, c) => a + c.students.length, 0)
   const ps = l.classes.map(classProgress), done = ps.reduce((a, p) => a + p.done, 0), total = ps.reduce((a, p) => a + p.total, 0)
-  return `<div class="card"><a class="go" href="#/l/${e(l.id)}/${l.room ? 'today' : 'roster'}" aria-label="${e(l.title || '리그')} 열기"></a>
+  return `<div class="card"><a class="go" href="#/l/${e(l.id)}/${firstTab(l)}" aria-label="${e(l.title || '리그')} 열기"></a>
     <div class="t"><div><h3>${e(l.title || '이름 없는 리그')}</h3><div class="meta">${l.classes.length}개 반 ${kids}명 <span>코트 ${l.settings.courts}개</span></div></div>
       ${l.room ? '<span class="chip live">경기 중</span>' : `<span class="chip">${MODE_NAME.pairs}</span>`}</div>
     <div>${total ? `<div class="bar"><i style="width:${Math.round(done / total * 100)}%"></i></div><div class="prog"><span>짝 ${total}개 중</span><b>${done}개 끝</b></div>` : '<div class="prog"><span>아직 명단이 없어요</span></div>'}</div>
@@ -276,7 +276,7 @@ function leagueCard(l) {
   const foot = top
     ? `<span>${total && done === total ? '우승' : '1위'}</span><b>${e(L.teamLabel(teams[top.team] || { members: [] }, students))}</b>`
     : `<span>마지막 저장</span><b>${l.updatedAt ? dateOf(l.updatedAt) : '처음'}</b>`
-  return `<div class="card${total && done === total ? ' done' : ''}"><a class="go" href="#/l/${e(l.id)}/${l.room ? 'today' : 'roster'}" aria-label="${e(l.title || '리그')} 열기"></a>
+  return `<div class="card${total && done === total ? ' done' : ''}"><a class="go" href="#/l/${e(l.id)}/${firstTab(l)}" aria-label="${e(l.title || '리그')} 열기"></a>
     <div class="t"><div><h3>${e(l.title || '이름 없는 리그')}</h3><div class="meta">${l.students.length}명 ${l.teams.length}팀 <span>코트 ${l.settings.courts}개</span></div></div>
       ${l.room ? '<span class="chip live">경기 중</span>' : `<span class="chip">${MODE_NAME[l.settings.mode]}</span>`}</div>
     <div>${prog}</div>
@@ -316,15 +316,18 @@ async function drawList() {
 
 // ---------- 리그 ----------
 let renameNext = false
+const rosterSize = (l) => (l.settings.mode === 'pairs' ? l.classes.reduce((a, c) => a + c.students.length, 0) : l.students.length)
+// 명단이 없는 리그는 경기 설정부터 연다
+const firstTab = (l) => (l.room ? 'today' : rosterSize(l) ? 'roster' : 'setup')
 function drawLeague(tab) {
   const tabs = isPairs()
-    ? [['roster', '반과 명단', cur.classes.length + '개 반'], ['setup', '경기 설정', MODE_NAME.pairs], ['today', '오늘 경기', cur.room ? '진행 중' : ''], ['rank', '순위', '']]
-    : [['roster', '명단', cur.students.length + '명'], ['teams', '팀', cur.teams.length + '팀'], ['setup', '경기 설정', MODE_NAME[cur.settings.mode]], ['today', '오늘 경기', cur.room ? '진행 중' : ''], ['rank', '순위', '']]
+    ? [['setup', '경기 설정', MODE_NAME.pairs], ['roster', '반과 명단', cur.classes.length + '개 반'], ['today', '오늘 경기', cur.room ? '진행 중' : ''], ['rank', '순위', '']]
+    : [['setup', '경기 설정', MODE_NAME[cur.settings.mode]], ['roster', '명단', cur.students.length + '명'], ['teams', '팀', cur.teams.length + '팀'], ['today', '오늘 경기', cur.room ? '진행 중' : ''], ['rank', '순위', '']]
   const body = { roster: drawRoster, teams: isPairs() ? drawRoster : drawTeams, setup: drawSetup, today: drawToday, rank: isPairs() ? drawPairRank : drawLeagueRank }[tab] || drawRoster
   app.innerHTML = `
     <a class="home" href="#/">처음으로</a>
     <input class="title-in" data-field="title" value="${e(cur.title)}" placeholder="리그 이름 (예: 2-3 배드민턴)" aria-label="리그 이름">
-    <nav class="steps">${tabs.map(([k, t, s], i) => { const ok = isPairs() ? k === 'roster' && cur.classes.some((c) => c.students.length >= 4) : (k === 'roster' && cur.students.length > 1) || (k === 'teams' && cur.teams.length > 0); return `<a href="#/l/${e(cur.id)}/${k}" class="${k === tab ? 'on' : ''}${ok ? ' ok' : ''}${k === 'today' && cur.room ? ' dot' : ''}"${k === tab ? ' aria-current="step"' : ''}><b aria-hidden="true">${ok ? '' : i + 1}</b><span>${t}<small>${e(s)}</small></span></a>` }).join('')}</nav>
+    <nav class="steps">${tabs.map(([k, t, s], i) => { const ok = (k === 'setup' && rosterSize(cur) > 0) || (isPairs() ? k === 'roster' && cur.classes.some((c) => c.students.length >= 4) : (k === 'roster' && cur.students.length > 1) || (k === 'teams' && cur.teams.length > 0)); return `<a href="#/l/${e(cur.id)}/${k}" class="${k === tab ? 'on' : ''}${ok ? ' ok' : ''}${k === 'today' && cur.room ? ' dot' : ''}"${k === tab ? ' aria-current="step"' : ''}><b aria-hidden="true">${ok ? '' : i + 1}</b><span>${t}<small>${e(s)}</small></span></a>` }).join('')}</nav>
     ${isLive() && tab !== 'today' ? '<p class="lock">오늘 경기가 진행 중이라 바꿀 수 없어요. 오늘 경기를 닫으면 다시 고칠 수 있어요</p>' : ''}
     ${body()}`
   if (isLive() && tab !== 'today') app.querySelectorAll('.part input, .part textarea, .part button, .part select').forEach((x) => { x.disabled = true })
@@ -398,7 +401,6 @@ function drawTeams() {
 // 경기 설정
 function drawSetup() {
   const s = cur.settings, locked = cur.results.length > 0 || hasPairGames()
-  const refPool = isPairs() ? curClass()?.students || [] : cur.students
   const btnSet = s.buttons.join(',')
   return `<div class="cols setup"><div class="col">
     <section class="part">
@@ -418,21 +420,26 @@ function drawSetup() {
     </section></div><div class="col">
     <section class="part">
       ${isPairs() ? '' : `<div class="opt"><span>심판은 누가</span>${seg('refUnit', [['team', '쉬는 팀이'], ['student', '쉬는 학생 한 명이']], s.refUnit)}<p>심판을 가장 적게 본 쪽부터 돌아가며 맡아요</p></div>`}
-      <div class="opt"><span>고정 심판</span><p>다쳤거나 오늘 경기가 어려운 학생을 누르면<br>그 학생이 먼저 심판을 봐요</p>
-        <ul style="list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px">${refPool.map((st) => `<li class="chip${cur.fixedRefs.includes(st.id) ? ' pick' : ''}" data-act="fixedRef" data-v="${e(st.id)}" role="button">${e(st.name)}</li>`).join('') || '<li class="hint">명단을 먼저 넣어 주세요</li>'}</ul></div>
       ${isPairs() ? '<p class="hint">쉬는 학생 중 심판을 가장 적게 본 학생이 돌아가며 맡아요</p>' : `<p class="hint">대진 ${cur.matches.length}경기${cur.results.length ? ` 중 ${cur.results.length}경기 끝` : ''}</p>`}
     </section>
     <section class="part"><button class="danger" data-act="delLeague">이 리그 지우기</button></section></div></div>`
 }
 
 // 오늘 경기
+// 고정 심판은 그날 사정이라 오늘 경기를 열기 전에 고른다
+function fixedRefsPart(pool) {
+  return `<section class="part"><div class="part-h"><h2>고정 심판</h2></div>
+    <p class="lead">다쳤거나 오늘 경기가 어려운 학생을 누르면<br>그 학생이 먼저 심판을 봐요</p>
+    <ul style="list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px">${pool.map((st) => `<li class="chip${cur.fixedRefs.includes(st.id) ? ' pick' : ''}" data-act="fixedRef" data-v="${e(st.id)}" role="button">${e(st.name)}</li>`).join('') || '<li class="hint">명단을 먼저 넣어 주세요</li>'}</ul></section>`
+}
 function drawPairToday() {
   const cls = curClass()
   if (!cls) return '<p class="blank">반과 명단에서 반을 먼저 만들어 주세요</p>'
   const { n, html } = attendanceGrid(cls, todayDate())
   const ready = n.present >= 4
   return `${classBar('todayCls')}<div class="cols"><div class="col">
-    <section class="part"><div class="part-h"><h2>${e(cls.name)} 오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section></div><div class="col">
+    <section class="part"><div class="part-h"><h2>${e(cls.name)} 오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>
+    ${fixedRefsPart(cls.students)}</div><div class="col">
     <section class="part"><div class="part-h"><h2>오늘 경기 열기</h2></div>
       ${progressLine(cls)}
       <div class="actions"><button class="btn" data-act="startRoom" ${ready ? '' : 'disabled'}>${e(cls.name)} 오늘 경기 시작</button></div>
@@ -447,7 +454,8 @@ function drawToday() {
     const left = cur.matches.filter((m) => !cur.results.some((r) => r.matchId === m.id)).length
     const { n, html } = attendanceGrid(cur, todayDate(), TEAM_ATT_NOTE)
     return `<div class="cols"><div class="col">
-      <section class="part"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section></div><div class="col">
+      <section class="part"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>
+      ${fixedRefsPart(cur.students)}</div><div class="col">
       <section class="part">
         <div class="part-h"><h2>오늘 경기 열기</h2></div>
         <p class="lead">${MODE_NAME[cur.settings.mode]} ${cur.settings.courts}코트${cur.settings.mode === 'free' ? '' : ` 남은 경기 ${left}`}</p>
@@ -678,6 +686,7 @@ app.addEventListener('click', async (ev) => {
     case 'courts': await save({ ...cur, settings: { ...cur.settings, courts: Number(v) } }); break
     case 'refUnit': await save({ ...cur, settings: { ...cur.settings, refUnit: v } }); break
     case 'fixedRef':
+      if (isLive()) return
       await save({ ...cur, fixedRefs: cur.fixedRefs.includes(v) ? cur.fixedRefs.filter((x) => x !== v) : [...cur.fixedRefs, v] })
       break
     case 'delLeague':
@@ -777,7 +786,7 @@ async function newLeague() {
   const l = L.sanitizeLeague({ id: newId('g'), title, settings: { courts: 2, mode: 'league', buttons: [1], target: 11 } })
   await store.saveLeague(user.uid, l)
   renameNext = true
-  location.hash = `#/l/${l.id}/roster`
+  location.hash = `#/l/${l.id}/setup`
 }
 app.addEventListener('keydown', (ev) => { if (ev.target.id === 'newName' && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addOne() } })
 

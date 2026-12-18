@@ -174,3 +174,7 @@ test('전광판이 둘일 때: 낡은 정보로 고른 배정은 거절한다 (�
   busy.classes[0].games.push({ id: 'p50', date: D1, a: a.game.a, b: { pair: null, players: [] }, sa: null, sb: null, at: 500 })
   assert.equal(applyAssignment(busy, { ...a, matchId: 'p51' }, 1000), false, '이미 코트에 있는 아이')
 })
+
+test('sanitizeLeague: 짝 리그 고정 심판은 반 학생이면 남는다', () => {
+  assert.deepEqual(pairsLeague({ fixedRefs: ['a3', 'b2', 'ghost'] }).fixedRefs, ['a3', 'b2'])
+})

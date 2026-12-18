@@ -389,20 +389,23 @@ export function sanitizeLeague(raw) {
     const c = Number(k)
     if (c >= 1 && c <= 6 && isObj(v) && (v.kind === 'team' || v.kind === 'student') && id(v.id)) courtRefs[c] = { kind: v.kind, id: v.id }
   }
+  const classes = list(r.classes).filter((c) => isObj(c) && id(c.id)).slice(0, 12).map(sanitizeClass)
+  // 짝 리그는 명단이 반 안에 있다
+  const refOk = new Set([...known, ...classes.flatMap((c) => c.students.map((s) => s.id))])
   return {
     id: id(r.id) || 'g' + Date.now().toString(36),
     title: str(r.title, 30),
     students,
     teams,
     settings: sanitizeSettings(r.settings),
-    fixedRefs: list(r.fixedRefs).filter((x) => known.has(x)),
+    fixedRefs: list(r.fixedRefs).filter((x) => refOk.has(x)),
     matches,
     results,
     refCount,
     lastPlayed,
     courtRefs,
     days: sanitizeDays(r.days),
-    classes: list(r.classes).filter((c) => isObj(c) && id(c.id)).slice(0, 12).map(sanitizeClass),
+    classes,
     today: isObj(r.today) && id(r.today.classId) && date(r.today.date) ? { classId: r.today.classId, date: r.today.date } : null,
     room: typeof r.room === 'string' && /^\d{6}$/.test(r.room) ? r.room : null,
     updatedAt: time(r.updatedAt),
