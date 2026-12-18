@@ -14,7 +14,12 @@
 <div class="offline" id="offline" hidden>연결이 끊겼어요. 누른 점수는 다시 연결되면 올라가요</div>
 
 <!-- 1. 방 코드 -->
-<main class="join" id="join">
+<!-- QR로 들어오면 키패드 대신 이 화면부터 (키패드를 누르다 바뀐 코트 목록이 눌리지 않게) -->
+<main class="join" id="connecting">
+  <div class="join-in"><h1>연결하는 중</h1><p class="hint">잠깐만 기다려 주세요</p><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div></div>
+</main>
+
+<main class="join" id="join" hidden>
   <div class="join-in">
     <h1>방 코드 여섯 자리</h1>
     <p class="hint">전광판 오른쪽 위에 있어요</p>

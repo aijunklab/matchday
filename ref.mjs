@@ -21,9 +21,12 @@ function remember() {
   history.replaceState(null, '', '?' + p.toString().replace('fake=', 'fake'))
 }
 
+let shownAt = 0 // 화면이 바뀐 직후 0.5초는 누름을 받지 않는다 (바뀌기 전 화면을 누르려던 손가락)
 function show(id) {
-  for (const s of ['join', 'pick', 'score', 'wait']) $(s).hidden = s !== id
+  if ($(id).hidden) shownAt = Date.now()
+  for (const s of ['connecting', 'join', 'pick', 'score', 'wait']) $(s).hidden = s !== id
 }
+const justShown = () => Date.now() - shownAt < 500
 
 // ---------- 1. 방 코드 ----------
 function drawSlots() {
@@ -34,6 +37,7 @@ function keyIn(k) {
   else if (k === 'back') typed = typed.slice(0, -1)
   else if (/^\d$/.test(k) && typed.length < 6) typed += k
   $('joinErr').textContent = ''
+  $('joinErr').classList.remove('calm')
   drawSlots()
   if (typed.length === 6) join(typed)
 }
@@ -61,12 +65,14 @@ function ended() {
   code = ''; court = 0; typed = ''; room = null
   remember(); drawSlots(); show('join')
   $('joinErr').textContent = '오늘 경기가 끝났어요. 수고했어요'
+  $('joinErr').classList.add('calm')
 }
 function badCode() {
   unwatch?.(); unwatch = null
   code = ''; court = 0; typed = ''
   remember(); drawSlots(); show('join')
   $('joinErr').textContent = '그런 방이 없어요. 코드를 다시 확인해 주세요'
+  $('joinErr').classList.remove('calm')
   $('slots').classList.remove('shake'); void $('slots').offsetWidth; $('slots').classList.add('shake')
 }
 
@@ -103,7 +109,7 @@ function drawPick() {
 }
 $('courts').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-court]')
-  if (!b) return
+  if (!b || justShown()) return
   court = Number(b.dataset.court)
   shownMatch = null
   remember(); render()
@@ -124,7 +130,7 @@ function drawScore(m) {
     $('score').classList.remove('used')
     disarm()
   }
-  $('courtNo').textContent = court + '코트'
+  $('courtNo').textContent = court + '코트 심판'
   $('refName').textContent = m.ref ? '심판 ' + m.ref : ''
   $('nameA').textContent = m.a.label
   $('nameB').textContent = m.b.label
@@ -196,7 +202,7 @@ setInterval(tickClock, 1000)
 
 $('score').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-side]')
-  if (!b) return
+  if (!b || justShown()) return
   const m = room?.courts[court]
   if (!m || m.ended) return
   navigator.vibrate?.(15)
@@ -240,5 +246,5 @@ function render() {
 }
 
 store.onConnection((ok) => { $('offline').hidden = ok })
-if (/^\d{6}$/.test(code)) join(code)
+if (/^\d{6}$/.test(code)) { show('connecting'); join(code) }
 else render()
