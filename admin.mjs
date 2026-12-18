@@ -324,7 +324,8 @@ async function drawList() {
 let renameNext = false
 const rosterSize = (l) => (l.settings.mode === 'pairs' ? l.classes.reduce((a, c) => a + c.students.length, 0) : l.students.length)
 // 명단이 없는 리그는 경기 설정부터 연다
-const firstTab = (l) => (l.room ? 'today' : rosterSize(l) ? 'roster' : 'setup')
+// 명단과 팀이 준비된 리그는 바로 오늘 경기로 연다 (출석 누르고 시작)
+const firstTab = (l) => (l.room ? 'today' : !rosterSize(l) ? 'setup' : l.settings?.mode !== 'pairs' && !l.teams?.length ? 'teams' : 'today')
 function drawLeague(tab) {
   const tabs = isPairs()
     ? [['setup', '경기 설정', MODE_NAME.pairs], ['roster', '반과 명단', cur.classes.length + '개 반'], ['today', '오늘 경기', cur.room ? '진행 중' : ''], ['rank', '순위', '']]
