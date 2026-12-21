@@ -26,6 +26,7 @@ let editing = null, entrySaved = null // 명단에서 누른 학생을 왼쪽 �
 const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const newId = (p) => p + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6)
 const MODE_NAME = { league: '리그전', cup: '토너먼트', leagueCup: '리그 후 결선', free: '그냥 점수판', pairs: '짝 바꾸기 리그' }
+let moreOpen = false // 경기 설정의 더 보기: 저장 후 다시 그려도 펼친 채로
 let clsTab = null // 짝 리그: 지금 보는 반
 let openCls = null // 리그 카드에서 고른 반 (리그를 열 때 그 반을 띄운다)
 let liveRoom = null // 끝난 결과를 옮길 방: 리그 화면이든 목록이든 지금 경기 중인 방
@@ -58,7 +59,7 @@ function classBar(act) {
   return `<div class="cls-bar" role="group" aria-label="반">${cur.classes.map((c) => `<button data-act="${act}" data-v="${e(c.id)}" aria-pressed="${c.id === curClass()?.id}">${e(c.name || '이름 없는 반')}<small>${c.students.length}명</small></button>`).join('')}${act === 'clsTab' ? '<button class="add" data-act="addClass">+ 반 추가</button>' : ''}</div>`
 }
 
-function attendanceGrid(cls, date, note = '인정결석은 나중에 보충하고 미인정결석은 그날 짝 경기가 0점이에요') {
+function attendanceGrid(cls, date, note = '미인정결석은 그날 짝 경기가 0점이에요<br>인정결석은 나중에 보충해요') {
   const day = cls.days[date] || {}
   const n = { present: 0, excused: 0, unexcused: 0 }
   const cells = cls.students.map((st) => {
@@ -66,8 +67,9 @@ function attendanceGrid(cls, date, note = '인정결석은 나중에 보충하�
     n[a]++
     return `<button class="att-c ${a}" data-act="att" data-v="${e(st.id)}"><span>${e(st.name)}</span><small>${ATT_NAME[a]}</small></button>`
   }).join('')
-  return { n, html: `<div class="att">${cells || '<p class="lead">반과 명단에서 학생을 먼저 넣어 주세요</p>'}</div>
-    <p class="lead">누를 때마다 출석 인정결석 미인정결석 순서로 바뀌어요. ${note}</p>` }
+  if (!cells) return { n, html: `<p class="lead">${isPairs() ? '반과 명단' : '명단'}에서 학생을 먼저 넣어 주세요</p>` }
+  return { n, html: `<div class="att">${cells}</div>
+    <p class="lead att-note">누를 때마다 출석 인정결석 미인정결석 순서로 바뀌어요<br>${note}</p>` }
 }
 
 function rankTable(cls) {
@@ -328,7 +330,7 @@ function drawLeague(tab) {
   const body = { roster: drawRoster, teams: isPairs() ? drawRoster : drawTeams, setup: drawSetup, today: drawToday, rank: isPairs() ? drawPairRank : drawLeagueRank }[tab] || drawRoster
   app.innerHTML = `
     <a class="home" href="#/">처음으로</a>
-    <input class="title-in" data-field="title" value="${e(cur.title)}" placeholder="리그 이름 (예: 2-3 배드민턴)" aria-label="리그 이름">
+    <div class="title-row"><input class="title-in" data-field="title" value="${e(cur.title)}" placeholder="리그 이름 (예: 2-3 배드민턴)" aria-label="리그 이름">${tab === 'setup' && !isPairs() ? `<small>대진 ${cur.matches.length}경기${cur.results.length ? ` 중 ${cur.results.length}경기 끝` : ''}</small>` : ''}</div>
     <nav class="steps">${tabs.map(([k, t, s], i) => { const ok = (k === 'setup' && rosterSize(cur) > 0) || (isPairs() ? k === 'roster' && cur.classes.some((c) => c.students.length >= 4) : (k === 'roster' && cur.students.length > 1) || (k === 'teams' && cur.teams.length > 0)); return `<a href="#/l/${e(cur.id)}/${k}" class="${k === tab ? 'on' : ''}${ok ? ' ok' : ''}${k === 'today' && cur.room ? ' dot' : ''}"${k === tab ? ' aria-current="step"' : ''}><b aria-hidden="true">${ok ? '' : i + 1}</b><span>${t}<small>${e(s)}</small></span></a>` }).join('')}</nav>
     ${isLive() && tab !== 'today' ? '<p class="lock">오늘 경기가 진행 중이라 바꿀 수 없어요. 오늘 경기를 닫으면 다시 고칠 수 있어요</p>' : ''}
     ${body()}`
@@ -401,35 +403,61 @@ function drawTeams() {
 }
 
 // 경기 설정
+// 경기 설정 오른쪽: 고른 설정이 전광판과 심판 태블릿에서 어떻게 보이는지 (넓은 화면만)
+function setupPreview() {
+  const s = cur.settings, pairs = isPairs()
+  const goal = s.target && s.minutes ? `${s.target}점 또는 ${s.minutes}분` : s.target ? `${s.target}점 먼저` : s.minutes ? `${s.minutes}분 경기` : '끝은 심판이 정해요'
+  const side = (n) => pairs ? `짝 ${n}` : `${n}팀`
+  const courts = Array.from({ length: s.courts }, (_, i) => `<div class="pv-court"><small>${i + 1}코트</small>
+    <span><em>${side(i * 2 + 1)}</em><b>0</b></span><span><em>${side(i * 2 + 2)}</em><b>0</b></span></div>`).join('')
+  const pad = (c) => `<div class="pv-half ${c}"><b>0</b><span>${s.buttons.map((n) => `<i>+${n}</i>`).join('')}</span></div>`
+  const ref = pairs ? '쉬는 학생이 돌아가며 심판' : s.refUnit === 'team' ? '쉬는 팀이 심판' : '쉬는 학생 한 명이 심판'
+  return `<aside class="pv" aria-label="설정 미리보기">
+    <p class="pv-h">이렇게 보여요</p>
+    <div class="pv-card"><div class="pv-bar"><span>전광판</span><span>${goal}</span></div>
+      <div class="pv-courts c${s.courts === 4 ? 2 : Math.min(s.courts, 3)}">${courts}</div>
+      ${s.mode === 'free' ? '<p class="pv-note">팀은 오늘 경기에서 코트마다 직접 넣어요</p>' : '<p class="pv-note">빈 코트에 다음 경기가 저절로 들어가요</p>'}</div>
+    <div class="pv-card"><div class="pv-bar"><span>심판 태블릿</span><span>${ref}</span></div>
+      <div class="pv-pad">${pad('b')}${pad('r')}</div></div>
+  </aside>`
+}
+
 function drawSetup() {
   const s = cur.settings, locked = cur.results.length > 0 || hasPairGames()
+  const row = (label, body, right = '') => `<div class="srow"><div class="slab"><span>${label}</span>${right ? `<small>${right}</small>` : ''}</div>${body}</div>`
+  const note = (t) => `<p class="snote">${t}</p>`
+  const kind = (v, name, desc) => `<button class="kind" data-act="mode" data-v="${v === 'pairs' ? 'pairs' : 'league'}" aria-pressed="${(v === 'pairs') === isPairs()}"${locked ? ' disabled' : ''}><b>${name}</b><span>${desc}</span></button>`
+  const unit = (key, max, u) => `<label class="unit"><input type="number" min="1" max="${max}" data-set="${key}" value="${s[key] ?? ''}" placeholder="없음"><span>${u}</span></label>`
   const btnSet = s.buttons.join(',')
-  return `<div class="cols setup"><div class="col">
-    <section class="part">
-      <div class="opt"><span>경기 방식</span>${seg('mode', Object.entries(MODE_NAME), s.mode, 'mode')}
-        <p>${{ league: '모든 팀이 한 번씩 맞붙어요', cup: '지면 떨어지는 한 판 승부예요<br>팀 수가 안 맞으면 부전승이 생겨요', leagueCup: '리그전이 끝나면 상위 팀끼리 결선 토너먼트를 해요', free: '자동 배정 없이 점수판만 써요<br>오늘 경기에서 코트마다 팀을 넣어요', pairs: '2:2로 모두가 모두와 한 번씩 짝이 돼요<br>승점은 개인에게 쌓여서 수행평가에 쓸 수 있어요' }[s.mode]}</p>
-        ${locked ? '<p>경기 결과가 있어서 방식은 바꿀 수 없어요</p>' : ''}</div>
-      <div class="row2">
-        <label class="f">목표 점수<input type="number" min="1" max="999" data-set="target" value="${s.target ?? ''}" placeholder="없음"></label>
-        <label class="f">경기 시간 (분)<input type="number" min="1" max="120" data-set="minutes" value="${s.minutes ?? ''}" placeholder="없음"></label>
-      </div>
-      <p class="hint">목표 점수나 시간에 닿으면 심판 화면의 경기 끝 버튼이 커져요<br>끝내는 것은 심판이 눌러요</p>
-      ${isPairs() ? '<p class="hint">개인 승점은 이기면 3점 지면 2점이에요<br>시간이 끝나 비기면 네 명 모두 2.5점이에요</p>' : `<div class="opt personal"><span>개인 승점과 출석 <small>수행평가용</small></span>${seg('personal', [['1', '켜기'], ['0', '끄기']], s.personal ? '1' : '0')}
-        <p>${s.personal ? '팀이 이기면 3점 비기면 2.5점 지면 2점이<br>그 팀 학생 모두에게 개인 승점으로 쌓여요<br>' : '오늘 경기에서 출석을 받지 않고 순위는 팀 순위만 보여요<br>'}꺼 둔 날은 모두 출석으로 계산돼요</p></div>`}
-    </section>
-    <section class="part">
-      <div class="opt"><span>심판 화면 점수 버튼</span>${seg('buttons', [['1', '+1'], ['1,2', '+1 +2'], ['1,2,3', '+1 +2 +3']], btnSet)}<p>농구처럼 2점 3점이 있으면 늘려 주세요</p></div>
-      <div class="opt"><span>코트 수</span>${seg('courts', [1, 2, 3, 4, 5, 6].map((n) => [n, n]), s.courts, 'sm')}</div>
-    </section></div><div class="col">
-    <section class="part">
-      ${isPairs() ? '' : `<div class="opt"><span>심판은 누가</span>${seg('refUnit', [['team', '쉬는 팀이'], ['student', '쉬는 학생 한 명이']], s.refUnit)}<p>심판을 가장 적게 본 쪽부터 돌아가며 맡아요</p></div>`}
-      ${isPairs() ? '<p class="hint">쉬는 학생 중 심판을 가장 적게 본 학생이 돌아가며 맡아요</p>' : `<p class="hint">대진 ${cur.matches.length}경기${cur.results.length ? ` 중 ${cur.results.length}경기 끝` : ''}</p>`}
-    </section>
-    <section class="part"><button class="danger" data-act="delLeague">이 리그 지우기</button></section></div></div>`
+  const btnName = { '1': '+1', '1,2': '+1 +2', '1,2,3': '+1 +2 +3' }[btnSet] || ''
+  return `<div class="setup-grid"><div>
+  <section class="part setup">
+    ${row('리그 종류', `<div class="kinds">${kind('team', '팀 리그', '팀을 짜서 팀끼리 겨뤄요')}${kind('pairs', '짝 바꾸기 리그', '팀 없이 2대2 짝이 매번 바뀌어요<br>순위는 개인 승점으로 매겨요')}</div>`)}
+    ${isPairs() ? '' : row('경기 방식', seg('mode', Object.entries(MODE_NAME).filter(([k]) => k !== 'pairs'), s.mode, 'wide')
+      + note({ league: '모든 팀이 한 번씩 맞붙어요', cup: '지면 떨어지는 한 판 승부예요. 팀 수가 안 맞으면 부전승이 생겨요', leagueCup: '리그전이 끝나면 상위 팀끼리 결선 토너먼트를 해요', free: '자동 배정 없이 점수판만 써요. 오늘 경기에서 코트마다 팀을 넣어요' }[s.mode]))}
+    ${locked ? note('경기 결과가 있어서 리그 종류와 방식은 바꿀 수 없어요') : ''}
+    ${row('코트 수', seg('courts', [1, 2, 3, 4, 5, 6].map((n) => [n, n]), s.courts, 'wide num'))}
+    ${row('경기 끝', `<div class="two"><div><small>목표 점수</small>${unit('target', 999, '점')}</div><div><small>경기 시간</small>${unit('minutes', 120, '분')}</div></div>`, '닿으면 심판 화면의 경기 끝 버튼이 커져요')}
+    ${row('심판은 누가', isPairs() ? note('쉬는 학생 중 심판을 가장 적게 본 학생이 돌아가며 맡아요') : seg('refUnit', [['team', '쉬는 팀이'], ['student', '쉬는 학생 한 명이']], s.refUnit, 'wide'))}
+    ${isPairs() ? row('개인 승점', note('이기면 3점 지면 2점이에요. 시간이 끝나 비기면 네 명 모두 2.5점이에요'), '수행평가용')
+      : row('개인 승점과 출석', seg('personal', [['1', '켜기'], ['0', '끄기']], s.personal ? '1' : '0', 'wide half')
+        + note(s.personal ? '팀이 이기면 3점 비기면 2.5점 지면 2점이 그 팀 학생 모두에게 쌓이고 엑셀로 받아요' : '출석을 받지 않고 순위는 팀 순위만 보여요. 꺼 둔 날은 모두 출석으로 계산돼요'), '수행평가용')}
+    <details class="sfold"${moreOpen ? ' open' : ''}><summary><span>더 보기</span><small>심판 화면 점수 버튼 ${btnName}</small></summary>
+      ${row('심판 화면 점수 버튼', seg('buttons', [['1', '+1'], ['1,2', '+1 +2'], ['1,2,3', '+1 +2 +3']], btnSet, 'wide half') + note('농구처럼 2점 3점이 있으면 늘려 주세요'))}
+    </details>
+  </section>
+  <section class="part setup-end"><button class="danger" data-act="delLeague">이 리그 지우기</button></section></div>
+  ${setupPreview()}</div>`
 }
 
 // 오늘 경기
 // 고정 심판은 그날 사정이라 오늘 경기를 열기 전에 고른다
+const attCount = (n) => n.present + n.excused + n.unexcused ? `<small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small>` : ''
+// 오늘 경기 탭 맨 위: 이 탭에서 할 일은 결국 시작 버튼 하나라 가로 띠로 먼저 보여 준다
+function startBand({ name = '', meta, ready, hint, fix }) {
+  return `<section class="start-band"><div class="sb-text"><h2>오늘 경기 열기</h2>${meta}<p class="sb-hint">${hint}</p></div>
+    <div class="sb-act"><button class="btn big" data-act="startRoom" ${ready ? '' : 'disabled'}>${e(name)}오늘 경기 시작</button>${!ready && fix ? `<a href="#/l/${e(cur.id)}/${fix[0]}">${fix[1]}</a>` : ''}</div></section>`
+}
 function fixedRefsPart(pool) {
   return `<section class="part"><div class="part-h"><h2>고정 심판</h2></div>
     <p class="lead">다쳤거나 오늘 경기가 어려운 학생을 누르면<br>그 학생이 먼저 심판을 봐요</p>
@@ -440,14 +468,10 @@ function drawPairToday() {
   if (!cls) return '<p class="blank">반과 명단에서 반을 먼저 만들어 주세요</p>'
   const { n, html } = attendanceGrid(cls, todayDate())
   const ready = n.present >= 4
-  return `${classBar('todayCls')}<div class="cols"><div class="col">
-    <section class="part"><div class="part-h"><h2>${e(cls.name)} 오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>
-    ${fixedRefsPart(cls.students)}</div><div class="col">
-    <section class="part"><div class="part-h"><h2>오늘 경기 열기</h2></div>
-      ${progressLine(cls)}
-      <div class="actions"><button class="btn" data-act="startRoom" ${ready ? '' : 'disabled'}>${e(cls.name)} 오늘 경기 시작</button></div>
-      <p class="lead">${ready ? '시작하면 심판 코드가 생겨요. 전광판을 열어 두면 빈 코트에 다음 짝 경기가 저절로 들어가요' : '출석한 학생이 4명은 있어야 복식 경기를 할 수 있어요'}</p>
-    </section></div></div>`
+  return `${classBar('todayCls')}
+    ${startBand({ name: cls.name + ' ', meta: `<div class="sb-prog">${progressLine(cls)}</div>`, ready, hint: ready ? '시작하면 심판 코드가 생겨요<br>전광판을 열어 두면 빈 코트에 다음 짝 경기가 저절로 들어가요' : '출석한 학생이 4명은 있어야 복식 경기를 할 수 있어요', fix: cls.students.length < 4 && ['roster', '반과 명단 넣기'] })}
+    <div class="today-grid"><section class="part"><div class="part-h"><h2>${e(cls.name)} 오늘 출석</h2>${attCount(n)}</div>${html}</section>
+    <div>${fixedRefsPart(cls.students)}</div></div>`
 }
 
 function drawToday() {
@@ -455,16 +479,11 @@ function drawToday() {
   if (!isLive()) {
     const ready = cur.teams.length >= 2 && (cur.settings.mode === 'free' || cur.matches.length > 0)
     const left = cur.matches.filter((m) => !cur.results.some((r) => r.matchId === m.id)).length
-    return `<div class="cols"><div class="col">
-      ${drawTeamAttendance('part')}
-      ${fixedRefsPart(cur.students)}</div><div class="col">
-      <section class="part">
-        <div class="part-h"><h2>오늘 경기 열기</h2></div>
-        <p class="lead">${MODE_NAME[cur.settings.mode]} ${cur.settings.courts}코트${cur.settings.mode === 'free' ? '' : ` 남은 경기 ${left}`}</p>
-        <div class="actions"><button class="btn" data-act="startRoom" ${ready ? '' : 'disabled'}>오늘 경기 시작</button></div>
-        ${ready ? '<p class="lead">시작하면 심판 코드가 생겨요. 전광판을 열어 두면 빈 코트에 다음 경기가 저절로 들어가요</p>' : '<p class="lead">팀을 두 팀 이상 짜야 시작할 수 있어요</p>'}
-      </section>
-      ${drawResults()}</div></div>`
+    const att = drawTeamAttendance('part')
+    return `${startBand({ meta: `<p class="sb-meta">${MODE_NAME[cur.settings.mode]} ${cur.settings.courts}코트${cur.settings.mode === 'free' || !cur.matches.length ? '' : ` <b>남은 경기 ${left}</b>`}</p>`, ready,
+        hint: ready ? '시작하면 심판 코드가 생겨요<br>전광판을 열어 두면 빈 코트에 다음 경기가 저절로 들어가요' : cur.students.length < 2 ? '명단을 넣고 팀을 두 팀 이상 짜야 시작할 수 있어요' : '팀을 두 팀 이상 짜야 시작할 수 있어요',
+        fix: cur.students.length < 2 ? ['roster', '명단 넣기'] : ['teams', '팀 짜기'] })}
+      <div class="today-grid${att ? '' : ' solo'}">${att}<div>${fixedRefsPart(cur.students)}${drawResults()}</div></div>`
   }
   const code = cur.room
   const n = room.settings.courts
@@ -531,11 +550,11 @@ function drawLiveAttendance() {
     <section class="part side rank"><div class="part-h"><h2>${e(cls.name)} 순위</h2>${xlButton('모든 반 순위')}</div>${rankTable(cls)}</section>`
 }
 
-const TEAM_ATT_NOTE = '미인정결석한 날은 팀 경기 승점이 0점이고 인정결석은 팀 결과를 그대로 받아요'
+const TEAM_ATT_NOTE = '미인정결석한 날은 팀 경기 승점이 0점이에요<br>인정결석은 팀 결과를 그대로 받아요'
 function drawTeamAttendance(cls = 'part side') {
   if (!L.personalOn(cur)) return ''
   const { n, html } = attendanceGrid(cur, todayDate(), TEAM_ATT_NOTE)
-  return `<section class="${cls}"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>`
+  return `<section class="${cls}"><div class="part-h"><h2>오늘 출석</h2>${attCount(n)}</div>${html}</section>`
 }
 
 function drawStandings(xl = true) {
@@ -676,6 +695,8 @@ app.addEventListener('click', async (ev) => {
     }
     case 'mode':
       if (cur.results.length || hasPairGames()) return
+      // 팀 리그 카드는 지금 방식이 팀 리그 어느 것이든 그대로 둔다
+      if (v === cur.settings.mode || (el.classList.contains('kind') && v !== 'pairs' && !isPairs())) return
       if (v === 'pairs') {
         // 지금 명단을 1반으로 옮기고 팀과 대진은 비운다
         const classes = cur.classes.length ? cur.classes : [emptyClass('1반', cur.students)]
@@ -790,6 +811,7 @@ async function newLeague() {
   renameNext = true
   location.hash = `#/l/${l.id}/setup`
 }
+app.addEventListener('toggle', (ev) => { if (ev.target.classList?.contains("sfold")) moreOpen = ev.target.open }, true)
 app.addEventListener('keydown', (ev) => { if (ev.target.id === 'newName' && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addOne() } })
 
 // 글자 입력은 칸을 벗어날 때 저장한다
