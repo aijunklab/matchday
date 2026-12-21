@@ -100,6 +100,10 @@ function drawPairRank() {
 
 // 팀 리그 순위 탭: 팀 순위 + 개인 승점(수행평가용) + 출석 기록
 function drawLeagueRank() {
+  if (!L.personalOn(cur)) {
+    const st = drawStandings(), res = drawResults(!st)
+    return st || res ? `<div class="cols"><div class="col">${st}</div><div class="col">${res}</div></div>` : '<p class="blank">경기가 끝나면 순위와 결과가 나와요</p>'
+  }
   const rows = L.personalStandings(cur)
   const list = rows.length ? `<ol class="prank">${rows.map((r) => `<li><span class="r">${r.rank}</span><span class="nm">${e(r.name)} <small>${e(labelOf(r.team))}</small></span><b>${fmtPts(r.pts)}점</b><small>${r.games}경기</small></li>`).join('')}</ol>` : '<p class="blank">명단을 넣으면 순위가 나와요</p>'
   return `<div class="cols"><div class="col">
@@ -129,16 +133,7 @@ function leagueCsv(l) {
     }
     return rows
   }
-  const teams = byId(l.teams), students = byId(l.students)
-  const name = (t) => L.teamName(l.teams, t, students)
-  const members = (t) => L.teamLabel(teams[t] || { members: [] }, students)
-  const rows = [['팀 순위'], ['순위', '팀', '팀원', '경기', '승', '무', '패', '득실']]
-  L.standings(l.teams.map((t) => t.id), l.results).forEach((r, i) => rows.push([i + 1, name(r.team), members(r.team), r.played, r.win, r.draw, r.loss, r.diff]))
-  rows.push([], ['개인 승점 (이기면 3 비기면 2.5 지면 2 미인정결석한 날 0)'], ['순위', '이름', '팀', '승점', '출석 경기', '인정결석', '미인정결석'])
-  for (const r of L.personalStandings(l)) rows.push([r.rank, r.name, name(r.team), r.pts, r.games, r.excused, r.unexcused])
-  rows.push([], ['경기 결과'], ['날짜', '청', '점수', '홍', '점수'])
-  for (const r of l.results) rows.push([r.date || '', name(r.a), r.sa, name(r.b), r.sb])
-  return rows
+  return L.teamLeagueCsv(l)
 }
 
 let toastTimer = 0
@@ -419,7 +414,8 @@ function drawSetup() {
         <label class="f">경기 시간 (분)<input type="number" min="1" max="120" data-set="minutes" value="${s.minutes ?? ''}" placeholder="없음"></label>
       </div>
       <p class="hint">목표 점수나 시간에 닿으면 심판 화면의 경기 끝 버튼이 커져요<br>끝내는 것은 심판이 눌러요</p>
-      ${isPairs() ? '<p class="hint">개인 승점은 이기면 3점 지면 2점이에요<br>시간이 끝나 비기면 네 명 모두 2.5점이에요</p>' : '<p class="hint">팀이 이기면 3점 비기면 2.5점 지면 2점이<br>그 팀 학생 모두에게 개인 승점으로 쌓여요</p>'}
+      ${isPairs() ? '<p class="hint">개인 승점은 이기면 3점 지면 2점이에요<br>시간이 끝나 비기면 네 명 모두 2.5점이에요</p>' : `<div class="opt personal"><span>개인 승점과 출석 <small>수행평가용</small></span>${seg('personal', [['1', '켜기'], ['0', '끄기']], s.personal ? '1' : '0')}
+        <p>${s.personal ? '팀이 이기면 3점 비기면 2.5점 지면 2점이<br>그 팀 학생 모두에게 개인 승점으로 쌓여요<br>' : '오늘 경기에서 출석을 받지 않고 순위는 팀 순위만 보여요<br>'}꺼 둔 날은 모두 출석으로 계산돼요</p></div>`}
     </section>
     <section class="part">
       <div class="opt"><span>심판 화면 점수 버튼</span>${seg('buttons', [['1', '+1'], ['1,2', '+1 +2'], ['1,2,3', '+1 +2 +3']], btnSet)}<p>농구처럼 2점 3점이 있으면 늘려 주세요</p></div>
@@ -459,9 +455,8 @@ function drawToday() {
   if (!isLive()) {
     const ready = cur.teams.length >= 2 && (cur.settings.mode === 'free' || cur.matches.length > 0)
     const left = cur.matches.filter((m) => !cur.results.some((r) => r.matchId === m.id)).length
-    const { n, html } = attendanceGrid(cur, todayDate(), TEAM_ATT_NOTE)
     return `<div class="cols"><div class="col">
-      <section class="part"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>
+      ${drawTeamAttendance('part')}
       ${fixedRefsPart(cur.students)}</div><div class="col">
       <section class="part">
         <div class="part-h"><h2>오늘 경기 열기</h2></div>
@@ -537,9 +532,10 @@ function drawLiveAttendance() {
 }
 
 const TEAM_ATT_NOTE = '미인정결석한 날은 팀 경기 승점이 0점이고 인정결석은 팀 결과를 그대로 받아요'
-function drawTeamAttendance() {
+function drawTeamAttendance(cls = 'part side') {
+  if (!L.personalOn(cur)) return ''
   const { n, html } = attendanceGrid(cur, todayDate(), TEAM_ATT_NOTE)
-  return `<section class="part side"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>`
+  return `<section class="${cls}"><div class="part-h"><h2>오늘 출석</h2><small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small></div>${html}</section>`
 }
 
 function drawStandings(xl = true) {
@@ -691,6 +687,7 @@ app.addEventListener('click', async (ev) => {
       break
     case 'buttons': await save({ ...cur, settings: { ...cur.settings, buttons: v.split(',').map(Number) } }); break
     case 'courts': await save({ ...cur, settings: { ...cur.settings, courts: Number(v) } }); break
+    case 'personal': await save({ ...cur, settings: { ...cur.settings, personal: v === '1' } }); break
     case 'refUnit': await save({ ...cur, settings: { ...cur.settings, refUnit: v } }); break
     case 'fixedRef':
       if (isLive()) return

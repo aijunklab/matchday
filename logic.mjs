@@ -254,7 +254,29 @@ export function sanitizeSettings(raw) {
     courts: clampInt(s.courts, 1, 6, 1),
     mode: MODES.includes(s.mode) ? s.mode : 'league',
     refUnit: s.refUnit === 'student' ? 'student' : 'team',
+    // 스위치가 생기기 전 리그도 켜진 채로 읽히게 false일 때만 끈다
+    personal: s.personal !== false,
   }
+}
+
+// 짝 리그는 개인 승점이 곧 순위라 끌 수 없다
+export const personalOn = (league) => league.settings.mode === 'pairs' || league.settings.personal
+
+// 팀으로 하는 리그의 엑셀 행. 개인 승점을 꺼 두면 개인 승점과 출석은 빠진다
+export function teamLeagueCsv(l) {
+  const sById = Object.fromEntries(l.students.map((s) => [s.id, s]))
+  const tById = Object.fromEntries(l.teams.map((t) => [t.id, t]))
+  const name = (t) => teamName(l.teams, t, sById)
+  const members = (t) => teamLabel(tById[t] || { members: [] }, sById)
+  const rows = [['팀 순위'], ['순위', '팀', '팀원', '경기', '승', '무', '패', '득실']]
+  standings(l.teams.map((t) => t.id), l.results).forEach((r, i) => rows.push([i + 1, name(r.team), members(r.team), r.played, r.win, r.draw, r.loss, r.diff]))
+  if (personalOn(l)) {
+    rows.push([], ['개인 승점 (이기면 3 비기면 2.5 지면 2 미인정결석한 날 0)'], ['순위', '이름', '팀', '승점', '출석 경기', '인정결석', '미인정결석'])
+    for (const r of personalStandings(l)) rows.push([r.rank, r.name, name(r.team), r.pts, r.games, r.excused, r.unexcused])
+  }
+  rows.push([], ['경기 결과'], ['날짜', '청', '점수', '홍', '점수'])
+  for (const r of l.results) rows.push([r.date || '', name(r.a), r.sa, name(r.b), r.sb])
+  return rows
 }
 
 function sanitizeCourt(raw) {

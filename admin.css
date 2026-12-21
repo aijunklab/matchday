@@ -214,6 +214,7 @@ label.f { display: grid; gap: 8px; font-size: 16px; color: #444; font-weight: 60
 .seg.sm button { min-height: 36px; min-width: 36px; padding: 0 10px; font-family: var(--num); font-weight: 600; }
 .opt { display: grid; gap: 8px; margin-bottom: 18px; }
 .opt > span { font-size: 16px; color: #444; font-weight: 600; }
+.opt > span small { margin-left: 6px; font-weight: 400; font-size: 14px; color: var(--sub); }
 .opt p, .hint { margin: 0; font-size: 15px; color: var(--sub); line-height: 1.65; }
 /* 경기 설정: 설명은 모두 같은 크기 같은 간격으로 */
 .setup .part { display: grid; gap: 22px; }
