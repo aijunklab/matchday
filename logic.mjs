@@ -1,4 +1,4 @@
-import { pairsSync, pairsPlan, pairsApply, pairsSummary } from './pairs.mjs'
+import { pairsSync, pairsPlan, pairsApply, pairsSummary, todayClass } from './pairs.mjs'
 
 // 체육 수업 전광판의 순수 로직: DOM과 서버 없이 node 테스트와 브라우저에서 함께 쓴다
 
@@ -292,6 +292,7 @@ export function sanitizeRoom(raw) {
     leagueId: id(r.leagueId),
     createdAt: time(r.createdAt),
     closing: r.closing === true,
+    boardSeen: time(r.boardSeen),
     settings: sanitizeSettings(r.settings),
     courts,
     queue: list(r.queue).filter((q) => isObj(q) && id(q.matchId)).slice(0, 50)
@@ -507,9 +508,23 @@ export function buildMatches(mode, teamIds) {
   return mode === 'cup' ? knockout(teamIds) : roundRobin(teamIds)
 }
 
+// 전광판이 배정 호스트라 꺼지면 다음 경기가 안 들어간다. 30초마다 남기는 표시가 90초 넘게 없으면 꺼진 것
+export const BOARD_ASLEEP_MS = 90000
+export function boardAsleep(room, now = Date.now()) {
+  return !room.closing && now - (room.boardSeen || room.createdAt) > BOARD_ASLEEP_MS
+}
+
 // 오늘 경기 닫기: 끝난 결과는 기다리지 않고 다 옮기고 안 끝난 경기는 기록 없이 대진으로 돌린다
 export function finishToday(league, room, code) {
   const L = syncResults(league, room, Infinity).league
+  // 기록 없이 돌린 경기의 심판도 안 본 셈이다. 코트에 심판 이름이 없으면 courtRefs는 예전 경기 것이라 건드리지 않는다
+  const counts = L.settings.mode === 'pairs' ? todayClass(L)?.refCount : L.refCount
+  for (const [c, court] of Object.entries(room.courts)) {
+    const r = league.courtRefs[c]
+    if (!counts || !court?.ref || !r || room.results[court.matchId]) continue
+    const key = r.kind + ':' + r.id
+    if (counts[key] > 0) counts[key]--
+  }
   // 짝 리그는 경기 기록에서 승점을 다시 계산하니 점수 없는 경기를 남기지 않는다
   if (L.settings.mode === 'pairs') for (const c of L.classes) c.games = c.games.filter((g) => g.sa !== null)
   if (L.settings.mode === 'free') L.matches = L.matches.filter((m) => L.results.some((r) => r.matchId === m.id))

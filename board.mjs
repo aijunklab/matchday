@@ -145,7 +145,7 @@ function drawSide() {
     li.textContent = room.progress ? (room.progress.total && room.progress.done === room.progress.total ? '모든 짝 경기가 끝났어요' : '쉬는 학생이 4명 모이면 다음 경기가 나와요') : '남은 경기가 없어요'
     $('queue').replaceChildren(li)
   } else {
-    $('queue').replaceChildren(...q.slice(0, 3).map((x) => {
+    $('queue').replaceChildren(...q.slice(0, 1).map((x) => {
       const li = document.createElement('li')
       const a = document.createElement('span'), vs = document.createElement('em'), b = document.createElement('span')
       setLabel(a, x.aLabel); vs.textContent = 'VS'; setLabel(b, x.bLabel)
@@ -268,6 +268,23 @@ async function host() {
 }
 setInterval(host, 1000)
 
+// 선생님 화면이 전광판이 꺼진 걸 알아채게 30초마다 살아 있다고 남긴다 (호스트로 도는 전광판만)
+const isHost = () => room && !room.closing && user && user.uid === room.owner
+const beat = () => { if (isHost()) store.boardSeen(code).catch(() => {}) }
+setInterval(beat, 30000)
+
+// 프로젝터 노트북이 절전으로 꺼지면 배정이 멈춘다. 탭을 다시 보면 잠금이 풀려 있으니 다시 건다
+let wakeLock = null
+async function keepAwake() {
+  if (document.visibilityState !== 'visible' || wakeLock || !navigator.wakeLock) return
+  try {
+    wakeLock = await navigator.wakeLock.request('screen')
+    wakeLock.addEventListener('release', () => { wakeLock = null })
+  } catch { wakeLock = null } // 지원 안 하거나 배터리 절약 중이면 조용히 넘어간다
+}
+document.addEventListener('visibilitychange', () => { keepAwake(); beat() })
+keepAwake()
+
 // ---------- 시작 ----------
 $('full').addEventListener('click', () => document.documentElement.requestFullscreen?.())
 $('login').addEventListener('click', () => store.signIn())
@@ -276,6 +293,7 @@ store.onUser((u) => {
   user = u
   $('login').hidden = !!u
   watchLeagueIfOwner()
+  beat()
 })
 
 function watchLeagueIfOwner() {
@@ -296,7 +314,7 @@ else {
     }
     const ownerChanged = !room || room.owner !== r.owner || room.leagueId !== r.leagueId
     room = r
-    if (ownerChanged) watchLeagueIfOwner()
+    if (ownerChanged) { watchLeagueIfOwner(); beat() }
     draw()
   })
 }

@@ -110,6 +110,10 @@ export function createFirebaseStore() {
       if (room.courts[court] || room.results[matchId] || Object.values(room.courts).some((c) => c?.matchId === matchId)) return false
       room.courts[court] = { matchId, a: { label: labels.a, sa: 0 }, b: { label: labels.b, sb: 0 }, ref: labels.ref ?? null, startedAt: Date.now(), lastTap: null, ended: false }
     }),
+    // 전광판이 살아 있다는 표시. 방이 없으면 규칙이 막으니 닫힌 방을 되살리지 않는다
+    async boardSeen(code, at = Date.now()) {
+      try { await set(r(`rooms/${code}/boardSeen`), at); return true } catch { return false }
+    },
     // 닫는 중: 전광판이 더 배정하지 않는다
     setClosing: (code) => changeRoom(code, (room) => { room.closing = true }),
     clearCourt: (code, court) => changeRoom(code, (room) => { room.courts[court] = null }),

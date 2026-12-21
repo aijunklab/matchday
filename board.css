@@ -122,3 +122,13 @@ html, body { height: 100%; overflow: hidden; background: var(--paper); }
 .r-list .pt { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 1.25em; }
 .r-list .g { color: var(--sub); font-size: .75em; text-align: right; }
 .r-list .empty { grid-column: 1; }
+
+/* 체육관 뒤에서도 읽히게 옆 칸 글씨를 키운다. 순위는 들어가는 만큼만(fitSide) 다음 순서는 바로 다음 한 경기만 */
+.side { gap: calc(var(--u) * 1.5); }
+.block h2 { font-size: calc(var(--u) * 1.4); }
+.rank li { grid-template-columns: calc(var(--u) * 2) minmax(0, 1fr) auto; padding: calc(var(--u) * .5) 0; font-size: calc(var(--u) * 1.85); }
+.rank .w { font-size: .85em; }
+.rank li > span:nth-child(2) { font-weight: 600; }
+.queue li { grid-template-columns: calc(var(--u) * 2.4) minmax(0, 1fr); padding: calc(var(--u) * .4) 0 calc(var(--u) * .7); font-size: calc(var(--u) * 2.4); line-height: 1.25; }
+.queue li em { font-size: calc(var(--u) * 1.1); }
+.empty { font-size: calc(var(--u) * 1.5); }

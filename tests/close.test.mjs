@@ -136,3 +136,31 @@ test('다른 리그를 가리키는 방을 닫아도 그 리그의 지금 방은
   const L = teamLeague('league', { room: '999999' })
   assert.equal(finishToday(L, sanitizeRoom({}), '123456').room, '999999')
 })
+
+test('닫기(팀 리그): 되돌린 경기의 심판 횟수도 되돌린다', async () => {
+  const [s] = stores(1)
+  const { code } = await setup(s, teamLeague('league', { fixedRefs: ['s0', 's1'] }))
+  const before = await getLeague(s)
+  assert.deepEqual(before.refCount, { 'student:s0': 1, 'student:s1': 1 })
+  await closeToday(s, 'demo', code)
+  // 1코트 심판(s0)은 끝난 경기라 남고 2코트 심판(s1)은 되돌린 경기라 빠진다
+  assert.deepEqual((await getLeague(s)).refCount, { 'student:s0': 1, 'student:s1': 0 })
+})
+
+test('닫기(짝 리그): 되돌린 경기의 심판 횟수도 되돌린다', async () => {
+  const [s] = stores(1)
+  const L0 = pairsLeague()
+  // 8명은 두 코트에서 다 뛰니 심판 볼 아이 둘을 더 둔다
+  L0.classes[0].students.push({ id: 'a8', name: '한여름', gender: 'm', skill: 3 }, { id: 'a9', name: '서가을', gender: 'f', skill: 3 })
+  const { code } = await setup(s, L0)
+  const total = (L) => Object.values(L.classes[0].refCount).reduce((x, y) => x + y, 0)
+  assert.equal(total(await getLeague(s)), 2)
+  await closeToday(s, 'demo', code)
+  assert.equal(total(await getLeague(s)), 1)
+})
+
+test('닫기: 심판 없이 배정된 코트는 예전 심판 횟수를 건드리지 않는다', () => {
+  const L = teamLeague('league', { room: '123456', refCount: { 'team:t3': 2 }, courtRefs: { 2: { kind: 'team', id: 't3' } } })
+  const room = sanitizeRoom({ courts: { 2: { matchId: L.matches[0].id, a: { sa: 0 }, b: { sb: 0 }, ref: null } } })
+  assert.deepEqual(finishToday(L, room, '123456').refCount, { 'team:t3': 2 })
+})

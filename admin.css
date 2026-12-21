@@ -423,3 +423,9 @@ label.f { display: grid; gap: 8px; font-size: 16px; color: #444; font-weight: 60
 .results li { grid-template-columns: minmax(0, 1fr) 5.5em minmax(0, 1fr); }
 .results .sc { text-align: center; }
 .team h3 .tname { padding-left: 1px; }
+
+/* 전광판이 꺼져 배정이 멈췄을 때. 코드 칸 위에 빨간 띠로 */
+.asleep { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 14px; padding: 16px 18px; border-radius: 14px; background: #fdeeee; box-shadow: inset 4px 0 0 var(--red); }
+.asleep p { margin: 0; display: grid; gap: 2px; color: var(--ink); font-size: 15px; }
+.asleep strong { color: var(--red); font-size: 19px; }
+.asleep .btn { background: var(--red); border-color: var(--red); color: #fff; }

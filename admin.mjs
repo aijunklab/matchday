@@ -479,6 +479,8 @@ function drawToday() {
   const side = isPairs() ? drawLiveAttendance() : drawTeamAttendance() + drawStandings()
   return `<div class="cols live">
     <section class="part first">
+      ${L.boardAsleep(room) ? `<div class="asleep" role="alert"><p><strong>전광판이 꺼져 있어요</strong>다음 경기가 들어가지 않아요</p>
+        <a class="btn" href="${withMode('board.html?code=' + code)}" target="_blank" rel="noopener">전광판 열기</a></div>` : ''}
       <div class="live-code"><div><span>심판 코드</span><b>${code.slice(0, 3)} ${code.slice(3)}</b></div>
         <div class="btns"><a class="btn" href="${withMode('board.html?code=' + code)}" target="_blank" rel="noopener">전광판 열기</a>
         <button class="btn line" data-act="copyRef">심판 주소 복사</button></div></div>
