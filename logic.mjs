@@ -296,6 +296,11 @@ function sanitizeCourt(raw) {
   }
 }
 
+function bracketSide(raw) {
+  const o = isObj(raw) ? raw : {}
+  return { label: str(o.label, 60), score: Number.isInteger(o.score) ? score(o.score) : null, win: o.win === true, bye: o.bye === true, wait: o.wait === true }
+}
+
 export function sanitizeRoom(raw) {
   const r = isObj(raw) ? raw : {}
   const courtsIn = isObj(r.courts) || Array.isArray(r.courts) ? r.courts : {}
@@ -318,7 +323,17 @@ export function sanitizeRoom(raw) {
     settings: sanitizeSettings(r.settings),
     courts,
     queue: list(r.queue).filter((q) => isObj(q) && id(q.matchId)).slice(0, 50)
-      .map((q) => ({ matchId: q.matchId, aLabel: str(q.aLabel, 60), bLabel: str(q.bLabel, 60) })),
+      .map((q) => ({ matchId: q.matchId, aLabel: str(q.aLabel, 60), bLabel: str(q.bLabel, 60), ...(['a', 'b', 'ab'].includes(q.wait) ? { wait: q.wait } : {}) })),
+    bracket: list(r.bracket).filter(isObj).slice(0, 8).map((rd) => ({
+      name: str(rd.name, 10),
+      matches: list(rd.matches).filter((m) => isObj(m) && id(m.id)).slice(0, 64).map((m) => ({
+        id: m.id,
+        // Firebase는 null이 낀 배열을 객체로 돌려준다
+        from: isObj(m.from) || Array.isArray(m.from) ? [id(m.from[0] ?? null), id(m.from[1] ?? null)] : null,
+        a: bracketSide(m.a), b: bracketSide(m.b), court: intIn(m.court, 1, 6), done: m.done === true,
+      })),
+    })),
+    champion: typeof r.champion === 'string' && r.champion ? str(r.champion, 60) : null,
     standings: list(r.standings).filter(isObj).slice(0, 40)
       .map((s) => ({ label: str(s.label, 60), win: score(s.win), draw: score(s.draw), loss: score(s.loss), diff: Number.isInteger(s.diff) && Math.abs(s.diff) <= 9999 ? s.diff : 0 })),
     results,
@@ -522,12 +537,67 @@ export function boardSummary(league, room) {
     .map((m) => ({ matchId: m.id, aLabel: label(m.a), bLabel: label(m.b) }))
   const leagueIds = new Set(league.matches.filter((m) => m.stage === 'league').map((m) => m.id))
   const rows = leagueIds.size ? standings(league.teams.map((t) => t.id), league.results.filter((r) => leagueIds.has(r.matchId))) : []
-  return { queue, standings: rows.map((r) => ({ label: label(r.team), win: r.win, draw: r.draw, loss: r.loss, diff: r.diff })) }
+  const { rounds, champion } = bracketView(league, room)
+  // 다음 경기가 앞 경기 승자를 기다리면 아이들이 "다음 누구랑?"을 알 수 있게 흐린 줄로 하나 보여 준다
+  if (!queue.length) {
+    const next = rounds.flatMap((r) => r.matches).find((c) => !c.done && c.court === null && !done.has(c.id) && (c.a.wait || c.b.wait))
+    if (next) queue.push({ matchId: next.id, aLabel: next.a.label, bLabel: next.b.label, wait: (next.a.wait ? 'a' : '') + (next.b.wait ? 'b' : '') })
+  }
+  return { queue, standings: rows.map((r) => ({ label: label(r.team), win: r.win, draw: r.draw, loss: r.loss, diff: r.diff })), bracket: rounds, champion }
 }
 
-export function buildMatches(mode, teamIds) {
+export const roundName = (n) => (n === 2 ? '결승' : n + '강')
+
+// 대진표 모양: 라운드마다 칸, 칸마다 두 줄. 방에 그대로 올라가므로 이름표만 담는다
+export function bracketView(league, room = null) {
+  const cupMs = league.matches.filter((m) => m.stage === 'cup')
+  if (!cupMs.length) return { rounds: [], champion: null }
+  const teamsById = Object.fromEntries(league.teams.map((t) => [t.id, t]))
+  const studentsById = Object.fromEntries(league.students.map((s) => [s.id, s]))
+  const known = (t) => !!(t && teamsById[t])
+  // 방은 이름표를 60자로 자른다. 미리 맞춰 두지 않으면 호스트가 다르다고 보고 매초 다시 쓴다
+  const label = (t) => teamLabel(teamsById[t], studentsById).slice(0, 60)
+  const res = Object.fromEntries(league.results.map((r) => [r.matchId, r]))
+  const byId = Object.fromEntries(cupMs.map((m) => [m.id, m]))
+  const courtOf = {}
+  if (room) for (const [c, x] of Object.entries(room.courts)) if (x) courtOf[x.matchId] = Number(c)
+  const waitLabel = (fromId) => {
+    const p = byId[fromId]
+    // 앞 경기가 코트에서 하는 중이면 "2코트 승자"가 이름 넷보다 짧고 아이들이 바로 알아본다
+    if (courtOf[fromId]) return courtOf[fromId] + '코트 승자'
+    const both = p && known(p.a) && known(p.b) ? `${label(p.a)} ${label(p.b)} 승자` : ''
+    return both && both.length <= 60 ? both : '앞 경기 승자'
+  }
+  const side = (m, k, i) => {
+    const t = m[k], r = res[m.id], src = m.from?.[i] ?? null
+    if (!known(t)) return { label: src ? waitLabel(src) : '', score: null, win: false, bye: false, wait: true }
+    const sc = r ? (r.a === t ? r.sa : r.b === t ? r.sb : null) : null
+    return { label: label(t), score: sc, win: !!r && winnerOf(r) === t, bye: m.round > 1 && !src && !r, wait: false }
+  }
+  const max = Math.max(...cupMs.map((m) => m.round))
+  const rounds = []
+  for (let rd = 1; rd <= max; rd++) {
+    rounds.push({
+      name: roundName(2 ** (max - rd + 1)),
+      matches: cupMs.filter((m) => m.round === rd).map((m) => ({
+        id: m.id, from: m.from ?? null, a: side(m, 'a', 0), b: side(m, 'b', 1), court: courtOf[m.id] ?? null, done: !!res[m.id],
+      })),
+    })
+  }
+  const w = winnerOf(res[cupMs.find((m) => m.round === max).id])
+  return { rounds, champion: known(w) ? label(w) : null }
+}
+
+// 토너먼트는 팀 번호 순서대로 부전승이 가지 않게 섞는다 (아이들이 "1팀만 봐줬다"고 느끼지 않게)
+export function buildMatches(mode, teamIds, rand = Math.random) {
   if (mode === 'free') return []
-  return mode === 'cup' ? knockout(teamIds) : roundRobin(teamIds)
+  if (mode !== 'cup') return roundRobin(teamIds)
+  const ids = [...teamIds]
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]]
+  }
+  return knockout(ids)
 }
 
 // 전광판이 배정 호스트라 꺼지면 다음 경기가 안 들어간다. 30초마다 남기는 표시가 90초 넘게 없으면 꺼진 것

@@ -122,7 +122,7 @@ export function createFirebaseStore() {
       room.results[matchId].synced = true
       for (const k of Object.keys(room.courts)) if (room.courts[k]?.matchId === matchId) room.courts[k] = null
     }),
-    async publish(code, { queue, standings, ranks = [], progress = null }) { await update(r('rooms/' + code), { queue, standings, ranks, progress }) },
+    async publish(code, { queue, standings, ranks = [], progress = null, bracket = [], champion = null }) { await update(r('rooms/' + code), { queue, standings, ranks, progress, bracket, champion }) },
     async closeRoom(code) {
       const owner = auth.currentUser?.uid
       await remove(r('rooms/' + code))

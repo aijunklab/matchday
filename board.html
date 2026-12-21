@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="bracket.css">
 </head>
 <body>
 <div class="offline" id="offline" hidden>연결이 끊겼어요. 다시 연결되면 점수가 맞춰져요</div>
@@ -24,6 +25,11 @@
       <h2>순위</h2>
       <ol class="rank" id="rank"></ol>
     </section>
+    <section class="block prog cup" id="cupBlock" hidden>
+      <h2 id="cupName"></h2>
+      <p id="cupLine"></p>
+      <div class="bar"><i id="cupBar"></i></div>
+    </section>
     <section class="block prog" id="progBlock" hidden>
       <h2 id="progName"></h2>
       <p><b class="num" id="progDone"></b><span class="num" id="progTotal"></span></p>
@@ -37,6 +43,7 @@
       <span class="num" id="clock"></span>
       <button class="btn line" id="login" hidden>선생님 로그인</button>
       <button class="btn line" id="rankOpen" hidden>순위</button>
+      <button class="btn line" id="bkOpen" hidden>대진표</button>
       <button class="btn line" id="full">전체 화면</button>
     </footer>
   </aside>
@@ -51,6 +58,17 @@
     <button class="btn line" id="rankClose">닫기</button>
   </header>
   <ol class="r-list" id="rList"></ol>
+</section>
+
+<section class="ranks bk-pop" id="bkPop" hidden role="dialog" aria-modal="true" aria-labelledby="bkTitle">
+  <span class="r-timer" id="bkTimer"></span>
+  <header class="r-head">
+    <h2 id="bkTitle">대진표</h2>
+    <small id="bkNote"></small>
+    <button class="btn line" id="bkClose">닫기</button>
+  </header>
+  <p class="bk-just" id="bkJust" hidden></p>
+  <div class="bk-host" id="bkHost"></div>
 </section>
 
 <main class="nocode" id="nocode" hidden>

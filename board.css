@@ -132,3 +132,17 @@ html, body { height: 100%; overflow: hidden; background: var(--paper); }
 .queue li { grid-template-columns: calc(var(--u) * 2.4) minmax(0, 1fr); padding: calc(var(--u) * .4) 0 calc(var(--u) * .7); font-size: calc(var(--u) * 2.4); line-height: 1.25; }
 .queue li em { font-size: calc(var(--u) * 1.1); }
 .empty { font-size: calc(var(--u) * 1.5); }
+
+/* 토너먼트: 순위 대신 지금 라운드. 다 끝나면 우승 팀 이름 */
+.cup p b.champ { font-family: var(--text); font-size: calc(var(--u) * 2.6); letter-spacing: -0.02em; }
+.queue li > span.wait { color: var(--sub); font-weight: 500; }
+
+/* 대진표 팝업: 순위판 틀을 그대로 쓰고 방금 끝난 경기 줄을 하나 더 둔다 */
+.bk-pop { grid-template-rows: auto auto minmax(0, 1fr); }
+.bk-pop .r-head small { margin-left: auto; font-size: calc(var(--u) * 1.3); }
+.bk-just { margin: calc(var(--u) * 1.3) 0 0; font-size: calc(var(--u) * 2.1); font-weight: 600; }
+.bk-just .num { font-size: 1.15em; margin: 0 .15em; }
+.bk-just .lo { color: var(--faint); }
+.bk-just em { font-style: normal; display: inline-block; margin-left: .5em; padding: .05em .45em; border-radius: .3em; background: var(--ink); color: #fff; font-size: .75em; vertical-align: .12em; }
+.bk-host { min-height: 0; margin-top: calc(var(--u) * 1.6); --bk-fs: calc(var(--u) * 1.9); }
+.bk-pop.run .r-timer { animation: drain var(--bk-secs, 30s) linear forwards; }

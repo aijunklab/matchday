@@ -1,6 +1,7 @@
 // 전광판: 방을 그리고 선생님 계정이면 호스트로서 결과 옮기기·자동 배정·순위 쓰기를 맡는다
 import { openStore, withMode } from './store.mjs'
 import { syncResults, planAssignments, applyAssignment, boardSummary } from './logic.mjs'
+import { renderBracket, newlyDone, nextSlot, flyWinner } from './bracket.mjs'
 // 많이 쓰이는 QR 만들기 라이브러리(MIT). 버전을 고정해 불러온다
 import qrcode from 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm'
 
@@ -122,7 +123,12 @@ function courtState(el, m) {
 function drawSide() {
   const rows = room.standings
   const pairs = room.ranks.length > 0
-  $('rankBlock').hidden = rows.length === 0 || pairs
+  const cupOn = room.bracket.length > 0
+  $('rankBlock').hidden = rows.length === 0 || pairs || cupOn
+  $('cupBlock').hidden = !cupOn
+  $('bkOpen').hidden = !cupOn
+  if (cupOn) drawCup()
+  if (!$('bkPop').hidden) drawBracketPop()
   $('progBlock').hidden = !pairs || !room.progress
   $('rankOpen').hidden = !pairs
   if (pairs && room.progress) {
@@ -149,12 +155,75 @@ function drawSide() {
       const li = document.createElement('li')
       const a = document.createElement('span'), vs = document.createElement('em'), b = document.createElement('span')
       setLabel(a, x.aLabel); vs.textContent = 'VS'; setLabel(b, x.bLabel)
+      a.classList.toggle('wait', !!x.wait?.includes('a')); b.classList.toggle('wait', !!x.wait?.includes('b'))
       li.append(a, vs, b)
       return li
     }))
   }
   fitSide()
 }
+
+// ---------- 토너먼트 ----------
+function drawCup() {
+  const rd = room.bracket.find((r) => r.matches.some((c) => !c.done))
+  const line = $('cupLine')
+  if (!rd) {
+    $('cupName').textContent = '우승'
+    line.innerHTML = '<b class="champ"></b>'
+    line.firstChild.textContent = room.champion || ''
+    $('cupBar').style.width = '100%'
+    return
+  }
+  const done = rd.matches.filter((c) => c.done).length, total = rd.matches.length
+  $('cupName').textContent = rd.name + ' 진행'
+  line.innerHTML = `<b class="num">${done}</b><span class="num">/ ${total} 경기 끝</span>`
+  $('cupBar').style.width = (done / total) * 100 + '%'
+}
+
+let bkTimer = null, bkShown = ''
+function drawBracketPop() {
+  const key = JSON.stringify([room.bracket, room.champion])
+  if (key === bkShown) return
+  bkShown = key
+  renderBracket($('bkHost'), room.bracket, room.champion)
+}
+// 방금 끝난 경기 줄: 진 쪽은 흐리게, 이긴 쪽 옆에 어디로 가는지
+function justLine(cell, court) {
+  const p = $('bkJust')
+  p.hidden = !cell
+  if (!cell) return
+  const to = nextSlot(room.bracket, cell.id)
+  const toName = to && room.bracket.find((r) => r.matches.some((c) => c.id === to.cell.id))?.name
+  const win = cell.a.win || cell.b.win
+  const part = (x) => `<span class="${x.win || !win ? '' : 'lo'}"></span>`
+  p.innerHTML = `${court ? court + '코트 끝 ' : ''}${part(cell.a)} <span class="num ${cell.a.win || !win ? '' : 'lo'}">${cell.a.score ?? 0}</span> : <span class="num ${cell.b.win || !win ? '' : 'lo'}">${cell.b.score ?? 0}</span> ${part(cell.b)}${win ? '<em></em>' : ''}`
+  const names = p.querySelectorAll('span:not(.num)')
+  names[0].textContent = cell.a.label; names[1].textContent = cell.b.label
+  if (win) p.querySelector('em').textContent = to ? toName + ' 진출' : '우승'
+}
+function openBracket(secs = 30, fresh = null, court = null) {
+  closeRanks()
+  const p = $('bkPop')
+  $('bkNote').textContent = room.settings.mode === 'leagueCup' ? '리그 순위로 짰어요' : '대진과 부전승은 무작위로 뽑았어요'
+  justLine(fresh, court)
+  p.hidden = false
+  bkShown = ''
+  drawBracketPop()
+  if (fresh) flyWinner($('bkHost'), room.bracket, fresh)
+  p.style.setProperty('--bk-secs', secs + 's')
+  p.classList.remove('run'); void p.offsetWidth; p.classList.add('run')
+  clearTimeout(bkTimer)
+  bkTimer = setTimeout(closeBracket, secs * 1000)
+  if (!fresh) $('bkClose').focus()
+}
+function closeBracket() {
+  clearTimeout(bkTimer)
+  $('bkPop').hidden = true
+  $('bkPop').classList.remove('run')
+}
+$('bkOpen').addEventListener('click', () => ($('bkPop').hidden ? openBracket() : closeBracket()))
+$('bkClose').addEventListener('click', () => { closeBracket(); $('bkOpen').focus() })
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('bkPop').hidden) closeBracket() })
 
 // ---------- 순위판 ----------
 let rankTab = 0
@@ -258,7 +327,7 @@ async function host() {
       if (ok && !pairs) await store.changeLeague(user.uid, league.id, (L) => applyAssignment(L, a, now))
     }
     const sum = boardSummary(league, room)
-    const key = (x) => JSON.stringify([x.queue, x.standings, x.ranks ?? [], x.progress ?? null])
+    const key = (x) => JSON.stringify([x.queue, x.standings, x.ranks ?? [], x.progress ?? null, x.bracket ?? [], x.champion ?? null])
     if (key(sum) !== key(room)) await store.publish(code, sum)
   } catch (e) {
     console.error('host', e)
@@ -313,8 +382,12 @@ else {
       room = null; $('stage').hidden = true; $('nocode').hidden = false; return
     }
     const ownerChanged = !room || room.owner !== r.owner || room.leagueId !== r.leagueId
+    // 처음 받은 방은 기준으로만 삼는다. 새로고침 때 지난 경기로 팝업이 뜨지 않게
+    const prevBk = room?.bracket ?? null
     room = r
     if (ownerChanged) { watchLeagueIfOwner(); beat() }
     draw()
+    const fresh = newlyDone(prevBk, r.bracket)
+    if (fresh) openBracket(10, fresh, prevBk.flatMap((x) => x.matches).find((c) => c.id === fresh.id)?.court)
   })
 }

@@ -4,6 +4,7 @@ import * as L from './logic.mjs'
 import { demoBoard, runDemo } from './hello-demo.mjs'
 import { classStandings, classProgress } from './pairs.mjs'
 import { saveResults, closeToday } from './host.mjs'
+import { renderBracket } from './bracket.mjs'
 
 const $ = (id) => document.getElementById(id)
 const app = $('app')
@@ -102,6 +103,9 @@ function drawPairRank() {
 
 // 팀 리그 순위 탭: 팀 순위 + 개인 승점(수행평가용) + 출석 기록
 function drawLeagueRank() {
+  return drawBracketPart() + drawLeagueRankBody()
+}
+function drawLeagueRankBody() {
   if (!L.personalOn(cur)) {
     const st = drawStandings(), res = drawResults(!st)
     return st || res ? `<div class="cols"><div class="col">${st}</div><div class="col">${res}</div></div>` : '<p class="blank">경기가 끝나면 순위와 결과가 나와요</p>'
@@ -334,6 +338,8 @@ function drawLeague(tab) {
     <nav class="steps">${tabs.map(([k, t, s], i) => { const ok = (k === 'setup' && rosterSize(cur) > 0) || (isPairs() ? k === 'roster' && cur.classes.some((c) => c.students.length >= 4) : (k === 'roster' && cur.students.length > 1) || (k === 'teams' && cur.teams.length > 0)); return `<a href="#/l/${e(cur.id)}/${k}" class="${k === tab ? 'on' : ''}${ok ? ' ok' : ''}${k === 'today' && cur.room ? ' dot' : ''}"${k === tab ? ' aria-current="step"' : ''}><b aria-hidden="true">${ok ? '' : i + 1}</b><span>${t}<small>${e(s)}</small></span></a>` }).join('')}</nav>
     ${isLive() && tab !== 'today' ? '<p class="lock">오늘 경기가 진행 중이라 바꿀 수 없어요. 오늘 경기를 닫으면 다시 고칠 수 있어요</p>' : ''}
     ${body()}`
+  const bk = app.querySelector('.bk-admin')
+  if (bk) { const v = L.bracketView(cur, isLive() ? room : null); renderBracket(bk, v.rounds, v.champion) }
   if (isLive() && tab !== 'today') app.querySelectorAll('.part input, .part textarea, .part button, .part select').forEach((x) => { x.disabled = true })
   if (renameNext) { renameNext = false; const t = app.querySelector('.title-in'); t.focus(); t.select() }
 }
@@ -450,6 +456,15 @@ function drawSetup() {
   ${setupPreview()}</div>`
 }
 
+// 대진표: 칸은 그린 뒤 drawLeague가 renderBracket으로 채운다
+function drawBracketPart() {
+  if (!cur.matches.some((m) => m.stage === 'cup')) return ''
+  const cup = cur.settings.mode === 'cup'
+  const redraw = cup && !cur.results.length && !isLive() ? '<button class="btn line sm" data-act="redraw">대진 다시 뽑기</button>' : ''
+  return `<section class="part bracket-part"><div class="part-h"><h2>대진표</h2><small>${cup ? '대진과 부전승은 무작위로 뽑았어요' : '리그 순위로 짰어요'}</small>${redraw}</div>
+    <div class="bk-scroll"><div class="bk-admin"></div></div></section>`
+}
+
 // 오늘 경기
 // 고정 심판은 그날 사정이라 오늘 경기를 열기 전에 고른다
 const attCount = (n) => n.present + n.excused + n.unexcused ? `<small>출석 ${n.present} 인정결석 ${n.excused} 미인정결석 ${n.unexcused}</small>` : ''
@@ -483,6 +498,7 @@ function drawToday() {
     return `${startBand({ meta: `<p class="sb-meta">${MODE_NAME[cur.settings.mode]} ${cur.settings.courts}코트${cur.settings.mode === 'free' || !cur.matches.length ? '' : ` <b>남은 경기 ${left}</b>`}</p>`, ready,
         hint: ready ? '시작하면 심판 코드가 생겨요<br>전광판을 열어 두면 빈 코트에 다음 경기가 저절로 들어가요' : cur.students.length < 2 ? '명단을 넣고 팀을 두 팀 이상 짜야 시작할 수 있어요' : '팀을 두 팀 이상 짜야 시작할 수 있어요',
         fix: cur.students.length < 2 ? ['roster', '명단 넣기'] : ['teams', '팀 짜기'] })}
+      ${drawBracketPart()}
       <div class="today-grid${att ? '' : ' solo'}">${att}<div>${fixedRefsPart(cur.students)}${drawResults()}</div></div>`
   }
   const code = cur.room
@@ -506,6 +522,7 @@ function drawToday() {
       <div class="part-h"><h2>코트 상황</h2><small>${new Date().getHours()}:${String(new Date().getMinutes()).padStart(2, '0')}</small></div>
       <ol class="status">${courtRows.join('')}</ol>
     </section>
+    ${drawBracketPart()}
     ${drawResults(!side)}</div>`
 }
 
@@ -706,6 +723,7 @@ app.addEventListener('click', async (ev) => {
         await save({ ...cur, settings: { ...cur.settings, mode: v }, students: cur.students.length ? cur.students : cur.classes[0]?.students || [], teams: [], matches: [], fixedRefs: [] })
       } else await save({ ...cur, settings: { ...cur.settings, mode: v }, matches: L.buildMatches(v, cur.teams.map((t) => t.id)) })
       break
+    case 'redraw': await save({ ...cur, matches: L.buildMatches('cup', cur.teams.map((t) => t.id)), lastPlayed: {} }); break
     case 'buttons': await save({ ...cur, settings: { ...cur.settings, buttons: v.split(',').map(Number) } }); break
     case 'courts': await save({ ...cur, settings: { ...cur.settings, courts: Number(v) } }); break
     case 'personal': await save({ ...cur, settings: { ...cur.settings, personal: v === '1' } }); break

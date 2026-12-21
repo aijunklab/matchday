@@ -501,3 +501,10 @@ section.part.setup-end { margin-top: 20px; padding-top: 0; }
   .today-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
 }
 .att-note { font-size: 15px; }
+
+/* 대진표: 폰에서는 가로로 밀어서 본다 */
+.bracket-part .part-h { flex-wrap: wrap; }
+.bracket-part .part-h small { margin-right: auto; }
+.bk-scroll { overflow-x: auto; padding-top: 10px; }
+.bk-admin { --bk-fs: 15px; min-width: 620px; }
+.live > .bracket-part { grid-column: 1 / -1; }

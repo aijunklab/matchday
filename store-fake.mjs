@@ -137,7 +137,7 @@ export function createFakeStore({ storage = globalThis.localStorage, channel = n
       room.results[matchId].synced = true
       for (const k of Object.keys(room.courts || {})) if (room.courts[k]?.matchId === matchId) room.courts[k] = null
     }),
-    publish: (code, { queue, standings, ranks = [], progress = null }) => change(code, (room) => { room.queue = queue; room.standings = standings; room.ranks = ranks; room.progress = progress }),
+    publish: (code, { queue, standings, ranks = [], progress = null, bracket = [], champion = null }) => change(code, (room) => { room.queue = queue; room.standings = standings; room.ranks = ranks; room.progress = progress; room.bracket = bracket; room.champion = champion }),
     async closeRoom(code) { write(code, null) },
   }
 }

@@ -1,0 +1,25 @@
+/* 대진표: 글씨 크기(--bk-fs)는 쓰는 곳이 정하고 나머지는 em으로 따라간다 */
+.bk { position: relative; display: grid; grid-template-columns: repeat(var(--bk-cols, 4), minmax(0, 1fr)); column-gap: 2.4em; min-height: 0; font-size: calc(var(--bk-fs, 1em) * var(--bk-scale, 1)); }
+.bk svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.bk path { fill: none; stroke: #cfcfcf; stroke-width: 1.5; }
+.bk path.won { stroke: var(--ink); stroke-width: 2.5; }
+.bk-col { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.bk-col h3 { margin: 0 0 .6em; font-size: .8em; font-weight: 700; color: var(--sub); }
+.bk-col.now h3 { color: var(--ink); }
+.bk-slots { display: grid; grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr)); align-items: center; row-gap: .5em; min-height: 0; }
+.bk-m { position: relative; z-index: 1; background: var(--paper); border-radius: .3em; box-shadow: inset 0 0 0 1px var(--line); }
+.bk-m.live { box-shadow: inset 0 0 0 2px var(--ink); }
+.bk-tag { position: absolute; right: .5em; top: 0; transform: translateY(-55%); padding: .1em .45em; border-radius: .25em; background: var(--ink); color: #fff; font-size: .55em; font-weight: 700; white-space: nowrap; }
+.bk-t { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5em; padding: .3em .6em; }
+.bk-t + .bk-t { border-top: 1px solid var(--line); }
+.bk-t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.bk-t .num { font-size: 1.1em; }
+.bk-t.lose, .bk-t.wait span, .bk-t.bye small { color: var(--faint); }
+.bk-t.lose span, .bk-t.wait span { font-weight: 500; }
+.bk-t small { margin-left: .5em; font-size: .62em; font-weight: 700; }
+.champ .bk-t { padding: .55em .6em; }
+.champ .bk-t.win { background: var(--ink); color: #fff; border-radius: .3em; }
+.bk-fly { position: absolute; z-index: 8; background: var(--ink); color: #fff; border-radius: .3em; pointer-events: none; }
+.bk-fly span { font-weight: 700; }
+.bk-land { animation: bkLand .8s ease-out; }
+@keyframes bkLand { from { background: var(--ink); color: #fff; } }
