@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>매치데이 링크 미리보기 틀</title>
+<!-- 링크 미리보기 그림 틀. 1200×630으로 찍어 assets/og.png로 저장한다 -->
+<link rel="stylesheet" href="../style.css">
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { position: relative; background: var(--soft); }
+  h1 { position: absolute; left: 0; right: 0; top: 32px; margin: 0; text-align: center; font-weight: 900; font-size: 205px; line-height: .9; letter-spacing: -.035em; }
+  .board { position: absolute; left: 330px; top: 236px; width: 560px; height: 300px; display: grid; grid-template-columns: 1fr 1fr; background: #fff; border: 16px solid #171717; border-radius: 26px; box-shadow: 0 30px 44px -14px rgba(0,0,0,.35); overflow: hidden; }
+  .court { padding: 18px 26px; }
+  .court + .court { border-left: 2px solid var(--line); }
+  .court h2 { margin: 0 0 6px; font-size: 24px; font-weight: 700; }
+  .court div { display: flex; align-items: center; justify-content: space-between; height: 96px; font-size: 32px; font-weight: 700; }
+  .court span { border-left: 7px solid var(--c); padding-left: 14px; line-height: 1.3; }
+  .court b { font-size: 104px; line-height: 1; }
+  .court .lose b { color: var(--faint); }
+  .teacher { position: absolute; right: 60px; bottom: 26px; height: 350px; filter: drop-shadow(0 14px 12px rgba(0,0,0,.18)); }
+  .logo { position: absolute; left: 56px; bottom: 44px; width: 150px; }
+  p { position: absolute; left: 330px; width: 560px; bottom: 26px; margin: 0; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+</style></head>
+<body>
+<h1>매치데이</h1>
+<div class="board">
+  <div class="court"><h2>1코트</h2><div style="--c:var(--blue)"><span>청팀</span><b class="num">9</b></div><div class="lose" style="--c:var(--red)"><span>홍팀</span><b class="num">4</b></div></div>
+  <div class="court"><h2>2코트</h2><div class="lose" style="--c:var(--blue)"><span>청팀</span><b class="num">6</b></div><div style="--c:var(--red)"><span>홍팀</span><b class="num">8</b></div></div>
+</div>
+<img class="teacher" src="../assets/teacher-watch.png" alt="">
+<img class="logo" src="https://aijunklab.github.io/assets/brand/logo.png" alt="">
+<p>대진부터 점수까지 체육 리그 도구</p>
+</body></html>
