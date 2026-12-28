@@ -508,3 +508,12 @@ section.part.setup-end { margin-top: 20px; padding-top: 0; }
 .bk-scroll { overflow-x: auto; padding-top: 10px; }
 .bk-admin { --bk-fs: 15px; min-width: 620px; }
 .live > .bracket-part { grid-column: 1 / -1; }
+
+/* 잠깐 미룬 경기 */
+.held { margin-top: 20px; }
+.held h3 { margin: 0; font-size: 16px; }
+.held ul { list-style: none; margin: 0; padding: 0; }
+.held li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+.held li span { min-width: 0; }
+.held li .btn { flex: none; }
+.held .lead { margin: 10px 0 0; }

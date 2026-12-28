@@ -521,6 +521,7 @@ function drawToday() {
     <section class="part second">
       <div class="part-h"><h2>코트 상황</h2><small>${new Date().getHours()}:${String(new Date().getMinutes()).padStart(2, '0')}</small></div>
       <ol class="status">${courtRows.join('')}</ol>
+      ${drawHeld()}
     </section>
     ${drawBracketPart()}
     ${drawResults(!side)}</div>`
@@ -529,6 +530,14 @@ function drawToday() {
 function ago(t) {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000))
   return s < 60 ? `${s}초 전` : `${Math.floor(s / 60)}분 전`
+}
+
+// 미룬 경기는 다른 경기가 다 끝나면 저절로 들어간다
+function drawHeld() {
+  const ms = L.heldMatches(cur, room)
+  if (!ms.length) return ''
+  return `<div class="held"><h3>잠깐 미룬 경기</h3><ul>${ms.map((m) => `<li><span>${e(labelOf(m.a))} : ${e(labelOf(m.b))}</span><button class="btn" data-act="unhold" data-v="${e(m.id)}">돌아왔어요</button></li>`).join('')}</ul>
+    <p class="lead">누르면 바로 다음 순서로 들어가요. 안 눌러도 다른 경기가 다 끝나면 저절로 들어가요</p></div>`
 }
 
 let menuCourt = null
@@ -554,7 +563,7 @@ function drawCourtStatus(c, m) {
     <span class="sc">${m.a.sa} : ${m.b.sb}</span>
     <span class="meta">${m.ended ? '<span>경기 끝. 결과를 순위에 넣는 중이에요</span>' : `<span>${m.ref ? '심판 ' + e(refName(c, m)) : '심판 자유'}</span><span class="${stale ? 'stale' : ''}">${m.lastTap ? '마지막 입력 ' + ago(tap) : '아직 입력 없음'}</span>
       <button class="dots" data-act="cmenu" data-v="${c}" aria-expanded="${menuCourt === c}" aria-label="${c}코트 경기 관리">⋯</button>`}</span>
-    ${menuCourt === c && !m.ended ? `<div class="cmenu"><button data-act="fix" data-v="${c}">점수 고치기</button><button data-act="endCourt" data-v="${c}">경기 끝내기</button><button data-act="skipCourt" data-v="${c}">경기 빼기</button></div>` : ''}
+    ${menuCourt === c && !m.ended ? `<div class="cmenu"><button data-act="fix" data-v="${c}">점수 고치기</button><button data-act="endCourt" data-v="${c}">경기 끝내기</button>${isPairs() || cur.settings.mode === 'free' ? `<button data-act="skipCourt" data-v="${c}">경기 빼기</button>` : `<button data-act="holdCourt" data-v="${c}">다음 경기 먼저</button>`}</div>` : ''}
     ${fix}</li>`
 }
 
@@ -697,7 +706,7 @@ app.addEventListener('click', async (ev) => {
       if (cur.results.length) return
       const n = teamOpts[teamOpts.by]
       const teams = L.makeTeams(cur.students, { [teamOpts.by]: n, mode: teamOpts.mode, mixGender: teamOpts.mixGender })
-      await save({ ...cur, teams, matches: L.buildMatches(cur.settings.mode, teams.map((t) => t.id)), lastPlayed: {}, refCount: {}, courtRefs: {} })
+      await save({ ...cur, teams, matches: L.buildMatches(cur.settings.mode, teams.map((t) => t.id)), lastPlayed: {}, refCount: {}, courtRefs: {}, held: [], front: [] })
       toast(`${teams.length}팀으로 짰어요`)
       break
     }
@@ -721,9 +730,9 @@ app.addEventListener('click', async (ev) => {
       } else if (isPairs()) {
         // 반 명단은 지우지 않고 남겨 둔다. 다시 짝 바꾸기로 오면 그대로 쓴다
         await save({ ...cur, settings: { ...cur.settings, mode: v }, students: cur.students.length ? cur.students : cur.classes[0]?.students || [], teams: [], matches: [], fixedRefs: [] })
-      } else await save({ ...cur, settings: { ...cur.settings, mode: v }, matches: L.buildMatches(v, cur.teams.map((t) => t.id)) })
+      } else await save({ ...cur, settings: { ...cur.settings, mode: v }, matches: L.buildMatches(v, cur.teams.map((t) => t.id)), held: [], front: [] })
       break
-    case 'redraw': await save({ ...cur, matches: L.buildMatches('cup', cur.teams.map((t) => t.id)), lastPlayed: {} }); break
+    case 'redraw': await save({ ...cur, matches: L.buildMatches('cup', cur.teams.map((t) => t.id)), lastPlayed: {}, held: [], front: [] }); break
     case 'buttons': await save({ ...cur, settings: { ...cur.settings, buttons: v.split(',').map(Number) } }); break
     case 'courts': await save({ ...cur, settings: { ...cur.settings, courts: Number(v) } }); break
     case 'personal': await save({ ...cur, settings: { ...cur.settings, personal: v === '1' } }); break
@@ -759,6 +768,23 @@ app.addEventListener('click', async (ev) => {
       break
     }
     case 'endCourt': await store.endMatch(cur.room, Number(v)); break
+    case 'holdCourt': {
+      const c = Number(v), m = room.courts[c]
+      if (!m || m.ended) return
+      if (!L.holdMatch(cur, room, c)) return toast('지금 먼저 할 수 있는 경기가 없어요')
+      if (m.a.sa + m.b.sb > 0 && el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = '점수가 지워져요. 한 번 더 누르면 미뤄요'; return }
+      // 리그에 먼저 적어야 전광판이 빈 코트에 같은 경기를 다시 넣지 않는다
+      const now = room
+      menuCourt = null
+      if (!(await store.changeLeague(user.uid, cur.id, (lg) => L.holdMatch(lg, now, c)))) return toast('지금 먼저 할 수 있는 경기가 없어요')
+      await store.clearCourt(now.__code, c, m.matchId)
+      toast('경기를 미뤘어요. 다음 경기가 먼저 들어가요')
+      break
+    }
+    case 'unhold':
+      await store.changeLeague(user.uid, cur.id, (lg) => L.unholdMatch(lg, v))
+      toast('바로 다음 순서로 넣었어요')
+      break
     case 'skipCourt':
       if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = '한 번 더 누르면 이 경기를 빼요'; return }
       await store.clearCourt(cur.room, Number(v))
@@ -805,7 +831,7 @@ async function startToday(l, classId) {
   // 반이 여러 개일 때만 제목에 반 이름을 붙인다
   const title = cls && l.classes.length > 1 ? `${l.title || '오늘 경기'} ${cls.name}` : l.title || '오늘 경기'
   const code = await store.createRoom(user.uid, { title, leagueId: l.id, settings: l.settings })
-  const next = { ...l, room: code, courtRefs: {}, today: cls ? { classId: cls.id, date: todayDate() } : null }
+  const next = { ...l, room: code, courtRefs: {}, held: [], front: [], today: cls ? { classId: cls.id, date: todayDate() } : null }
   await store.saveLeague(user.uid, next)
   if (cur?.id === l.id) cur = next
   return code

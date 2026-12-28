@@ -116,13 +116,18 @@ export function createFirebaseStore() {
     },
     // 닫는 중: 전광판이 더 배정하지 않는다
     setClosing: (code) => changeRoom(code, (room) => { room.closing = true }),
-    clearCourt: (code, court) => changeRoom(code, (room) => { room.courts[court] = null }),
+    // matchId를 주면 그 경기가 아직 뛰는 중일 때만 비운다
+    clearCourt: (code, court, matchId = null) => changeRoom(code, (room) => {
+      const m = room.courts[court]
+      if (matchId && (m?.matchId !== matchId || m.ended)) return false
+      room.courts[court] = null
+    }),
     markSynced: (code, matchId) => changeRoom(code, (room) => {
       if (!room.results[matchId]) return false
       room.results[matchId].synced = true
       for (const k of Object.keys(room.courts)) if (room.courts[k]?.matchId === matchId) room.courts[k] = null
     }),
-    async publish(code, { queue, standings, ranks = [], progress = null, bracket = [], champion = null }) { await update(r('rooms/' + code), { queue, standings, ranks, progress, bracket, champion }) },
+    async publish(code, { queue, held = [], standings, ranks = [], progress = null, bracket = [], champion = null }) { await update(r('rooms/' + code), { queue, held, standings, ranks, progress, bracket, champion }) },
     async closeRoom(code) {
       const owner = auth.currentUser?.uid
       await remove(r('rooms/' + code))

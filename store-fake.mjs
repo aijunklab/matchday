@@ -131,13 +131,18 @@ export function createFakeStore({ storage = globalThis.localStorage, channel = n
     }),
     boardSeen: (code, at = Date.now()) => change(code, (room) => { room.boardSeen = at }),
     setClosing: (code) => change(code, (room) => { room.closing = true }),
-    clearCourt: (code, court) => change(code, (room) => { if (room.courts) room.courts[court] = null }),
+    // matchId를 주면 그 경기가 아직 뛰는 중일 때만 비운다
+    clearCourt: (code, court, matchId = null) => change(code, (room) => {
+      const m = room.courts?.[court]
+      if (matchId && (m?.matchId !== matchId || m.ended)) return false
+      if (room.courts) room.courts[court] = null
+    }),
     markSynced: (code, matchId) => change(code, (room) => {
       if (!room.results?.[matchId]) return false
       room.results[matchId].synced = true
       for (const k of Object.keys(room.courts || {})) if (room.courts[k]?.matchId === matchId) room.courts[k] = null
     }),
-    publish: (code, { queue, standings, ranks = [], progress = null, bracket = [], champion = null }) => change(code, (room) => { room.queue = queue; room.standings = standings; room.ranks = ranks; room.progress = progress; room.bracket = bracket; room.champion = champion }),
+    publish: (code, { queue, held = [], standings, ranks = [], progress = null, bracket = [], champion = null }) => change(code, (room) => { room.queue = queue; room.held = held; room.standings = standings; room.ranks = ranks; room.progress = progress; room.bracket = bracket; room.champion = champion }),
     async closeRoom(code) { write(code, null) },
   }
 }

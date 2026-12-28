@@ -160,6 +160,14 @@ function drawSide() {
       return li
     }))
   }
+  const held = room.held.filter((x) => x.matchId !== q[0]?.matchId) // 바로 다음 순서면 위에 이미 보인다
+  $('heldBlock').hidden = !held.length
+  $('held').replaceChildren(...held.slice(0, 2).map((x) => {
+    const li = document.createElement('li')
+    li.textContent = `${x.aLabel} : ${x.bLabel}`
+    return li
+  }))
+  if (held.length > 2) $('held').lastChild.textContent += ` 외 ${held.length - 2}경기`
   fitSide()
 }
 
@@ -327,7 +335,7 @@ async function host() {
       if (ok && !pairs) await store.changeLeague(user.uid, league.id, (L) => applyAssignment(L, a, now))
     }
     const sum = boardSummary(league, room)
-    const key = (x) => JSON.stringify([x.queue, x.standings, x.ranks ?? [], x.progress ?? null, x.bracket ?? [], x.champion ?? null])
+    const key = (x) => JSON.stringify([x.queue, x.held ?? [], x.standings, x.ranks ?? [], x.progress ?? null, x.bracket ?? [], x.champion ?? null])
     if (key(sum) !== key(room)) await store.publish(code, sum)
   } catch (e) {
     console.error('host', e)

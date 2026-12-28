@@ -146,3 +146,8 @@ html, body { height: 100%; overflow: hidden; background: var(--paper); }
 .bk-just em { font-style: normal; display: inline-block; margin-left: .5em; padding: .05em .45em; border-radius: .3em; background: var(--ink); color: #fff; font-size: .75em; vertical-align: .12em; }
 .bk-host { min-height: 0; margin-top: calc(var(--u) * 1.6); --bk-fs: calc(var(--u) * 1.9); }
 .bk-pop.run .r-timer { animation: drain var(--bk-secs, 30s) linear forwards; }
+
+/* 잠깐 미룬 경기: 기다리는 팀이 순서를 잃지 않았다는 것만 작게 */
+.held h2 { border-bottom-width: 1px; color: var(--sub); }
+.held ul { list-style: none; margin: 0; padding: 0; }
+.held li { display: block; border: 0; padding: calc(var(--u) * .2) 0; font-size: calc(var(--u) * 1.5); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
